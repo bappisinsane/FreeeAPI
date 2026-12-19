@@ -1,4 +1,4 @@
-import { askWebProvider } from './web-provider.js';
+import { askWebProvider, streamWebProvider } from './web-provider.js';
 
 export const PROVIDERS = ['openai', 'kimi', 'google'];
 
@@ -9,10 +9,12 @@ const KEYWORDS = {
 };
 
 const workers = {
-  openai: (context) => context.execute('openai', context.prompt),
-  kimi: (context) => context.execute('kimi', context.prompt),
-  google: (context) => context.execute('google', context.prompt)
+  openai: (context) => context.execute('openai', context.prompt, { account: context.account }),
+  kimi: (context) => context.execute('kimi', context.prompt, { account: context.account }),
+  google: (context) => context.execute('google', context.prompt, { account: context.account })
 };
+
+const rotations = new Map();
 
 export function planProvider({ prompt, requestedProvider }) {
   if (requestedProvider) return requestedProvider;
@@ -25,16 +27,62 @@ export function planProvider({ prompt, requestedProvider }) {
   return 'openai';
 }
 
-export async function runSwarm({ messages, requestedProvider, execute = askWebProvider }) {
-  const prompt = [...messages].reverse().find((message) => message.role === 'user')?.content;
+function roleLabel(role) {
+  if (role === 'assistant') return 'Assistant';
+  if (role === 'system') return 'System';
+  return 'User';
+}
 
-  if (!prompt) {
+export function messagesToPrompt(messages) {
+  if (!Array.isArray(messages)) {
+    const error = new Error('messages must be an array');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const lastUserIndex = messages.findLastIndex((message) => message.role === 'user');
+  if (lastUserIndex === -1) {
     const error = new Error('At least one user message is required');
     error.statusCode = 400;
     throw error;
   }
 
-  const context = { messages, prompt, requestedProvider, provider: null, response: null, execute };
+  const previous = messages
+    .slice(0, lastUserIndex)
+    .map((message) => `${roleLabel(message.role)}: ${message.content}`);
+
+  return [...previous, messages[lastUserIndex].content].join('\n\n');
+}
+
+function selectAccount(provider, accounts, requestedAccount) {
+  if (!Array.isArray(accounts) || accounts.length === 0) return undefined;
+
+  const providerAccounts = accounts.filter((entry) => entry.provider === provider);
+
+  if (requestedAccount) {
+    const selected = providerAccounts.find((entry) => entry.id === requestedAccount);
+    if (!selected) {
+      const error = new Error(`Unknown account for provider ${provider}: ${requestedAccount}`);
+      error.statusCode = 400;
+      throw error;
+    }
+    return selected;
+  }
+
+  if (providerAccounts.length === 0) {
+    const error = new Error(`No account configured for provider: ${provider}`);
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const index = (rotations.get(provider) || 0) % providerAccounts.length;
+  rotations.set(provider, index + 1);
+  return providerAccounts[index];
+}
+
+function prepareContext({ messages, requestedProvider, accounts, account, execute }) {
+  const prompt = messagesToPrompt(messages);
+  const context = { messages, prompt, requestedProvider, provider: null, response: null, execute, account: null };
   context.provider = planProvider(context);
 
   if (!PROVIDERS.includes(context.provider)) {
@@ -43,12 +91,41 @@ export async function runSwarm({ messages, requestedProvider, execute = askWebPr
     throw error;
   }
 
+  context.account = selectAccount(context.provider, accounts, account);
+  return context;
+}
+
+function providerError(error) {
+  if (!error.statusCode) error.statusCode = 502;
+  return error;
+}
+
+export function resetAccountRotations() {
+  rotations.clear();
+}
+
+export async function runSwarm({ messages, requestedProvider, execute = askWebProvider, accounts = [], account }) {
+  const context = prepareContext({ messages, requestedProvider, accounts, account, execute });
+
   try {
     context.response = await workers[context.provider](context);
   } catch (error) {
-    if (!error.statusCode) error.statusCode = 502;
-    throw error;
+    throw providerError(error);
   }
 
-  return { provider: context.provider, content: context.response };
+  return { provider: context.provider, content: context.response, account: context.account?.id };
+}
+
+export async function* runSwarmStream({ messages, requestedProvider, accounts = [], account, executeStream = streamWebProvider }) {
+  const context = prepareContext({ messages, requestedProvider, accounts, account, execute: null });
+
+  try {
+    for await (const delta of executeStream(context.provider, context.prompt, { account: context.account })) {
+      yield { provider: context.provider, content: delta, done: false };
+    }
+  } catch (error) {
+    throw providerError(error);
+  }
+
+  yield { provider: context.provider, content: '', done: true };
 }

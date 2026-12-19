@@ -1,6 +1,6 @@
 # FreeeAPI
 
-A minimal browser extension and loopback-only OpenAI-compatible API for automating ChatGPT, Kimi, and Google Gemini web interfaces.
+A browser extension and OpenAI-compatible API for automating ChatGPT, Kimi, and Google Gemini web interfaces.
 
 ## Warning
 
@@ -14,14 +14,22 @@ npx playwright install chromium
 npm start
 ```
 
-The API listens only on `http://127.0.0.1:1337`.
+The API defaults to `http://127.0.0.1:1337`.
 
 Optional environment variables:
 
 - `API_KEY`: require `Authorization: Bearer <key>` for `/v1` routes.
 - `BROWSER_PROFILE_DIR`: persistent browser profile used for provider sign-in.
 - `HEADLESS=false`: show the browser while automating; sign in when the provider page opens.
-- `PORT`: change the loopback port; update the extension URL if changed.
+- `PORT`: change the port; update the extension URL if changed.
+- `HOST`: change the bind address; keep the default for local-only use.
+- `FREE_API_ACCOUNTS`: JSON array of accounts for round-robin routing.
+
+Example accounts configuration:
+
+```bash
+export FREE_API_ACCOUNTS='[{"id":"gpt-1","provider":"openai","profileDir":"/profiles/gpt-1"},{"id":"gemini-1","provider":"google","profileDir":"/profiles/gemini-1"}]'
+```
 
 ## Browser extension
 
@@ -41,10 +49,27 @@ curl http://127.0.0.1:1337/v1/chat/completions \
 
 Provider values are `openai`, `kimi`, and `google`. If `model` is not a provider name, the planner routes using prompt keywords and defaults to `openai`.
 
+Streaming uses server-sent events:
+
+```bash
+curl -N http://127.0.0.1:1337/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"openai","stream":true,"messages":[{"role":"user","content":"Hello"}]}'
+```
+
 Other endpoints:
 
 - `GET /health`
 - `GET /v1/models`
+- `GET /v1/accounts`
+
+## Docker
+
+```bash
+docker compose up --build
+```
+
+Docker Compose publishes only `127.0.0.1:1337` and stores the browser profile in a named volume.
 
 ## Tests
 
@@ -52,9 +77,11 @@ Other endpoints:
 npm test
 ```
 
+CI runs the same test command on pushes and pull requests.
+
 ## Limitations
 
-- Non-streaming responses only.
-- Only the latest user message is sent to the provider.
+- Multi-turn context is included as text in the prompt, not as a native provider conversation.
 - Web automation selectors are best-effort.
 - Usage token counts are placeholders.
+- Advanced image generation, tool calling, and native provider APIs are not included.

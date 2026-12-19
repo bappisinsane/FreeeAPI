@@ -26,6 +26,18 @@ test('models endpoint', async (t) => {
   assert.deepEqual(data.data.map((model) => model.id), ['openai', 'kimi', 'google']);
 });
 
+test('accounts endpoint', async (t) => {
+  const base = await startServer(t, createRequestHandler({
+    accounts: [{ id: 'a1', provider: 'openai', profileDir: '/tmp/a1' }]
+  }));
+  const response = await fetch(`${base}/v1/accounts`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    object: 'list',
+    data: [{ id: 'a1', provider: 'openai' }]
+  });
+});
+
 test('chat completions endpoint', async (t) => {
   const base = await startServer(t, createRequestHandler({
     apiKey: 'test-key',
@@ -53,6 +65,32 @@ test('chat completions endpoint', async (t) => {
   assert.equal(data.object, 'chat.completion');
   assert.equal(data.provider, 'google');
   assert.equal(data.choices[0].message.content, 'echo:Hello');
+});
+
+test('chat completions streams SSE', async (t) => {
+  async function* swarmStream() {
+    yield { provider: 'openai', content: 'Hello', done: false };
+    yield { provider: 'openai', content: ' world', done: false };
+    yield { provider: 'openai', content: '', done: true };
+  }
+
+  const base = await startServer(t, createRequestHandler({ swarmStream }));
+  const response = await fetch(`${base}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'openai',
+      stream: true,
+      messages: [{ role: 'user', content: 'Hello' }]
+    })
+  });
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/event-stream/);
+  const text = await response.text();
+  assert.ok(text.includes('"content":"Hello"'));
+  assert.ok(text.includes('"content":" world"'));
+  assert.ok(text.includes('data: [DONE]'));
 });
 
 test('chat completions requires authentication when configured', async (t) => {

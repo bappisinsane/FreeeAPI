@@ -1,9 +1,9 @@
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { PROVIDERS, runSwarm } from './swarm.js';
+import { PROVIDERS, runSwarm, runSwarmStream } from './swarm.js';
 
-const HOST = '127.0.0.1';
+const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 1337);
 const MAX_BODY_BYTES = 1_000_000;
 
@@ -11,6 +11,17 @@ function httpError(statusCode, message) {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
+}
+
+function parseAccounts(value) {
+  if (!value) return [];
+  const parsed = JSON.parse(value);
+
+  if (!Array.isArray(parsed) || parsed.some((entry) => !entry || typeof entry !== 'object' || typeof entry.provider !== 'string')) {
+    throw new Error('FREE_API_ACCOUNTS must be a JSON array of account objects');
+  }
+
+  return parsed.map((entry, index) => ({ ...entry, id: entry.id || `account-${index + 1}` }));
 }
 
 function isAllowedOrigin(origin) {
@@ -35,6 +46,10 @@ function sendJson(res, statusCode, body, headers = {}) {
   res.end(JSON.stringify(body));
 }
 
+function writeSse(res, payload) {
+  res.write(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
 async function readJson(req) {
   const chunks = [];
   let size = 0;
@@ -56,12 +71,17 @@ function validateCompletionRequest(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw httpError(400, 'Invalid request body');
   }
-  if (body.stream) throw httpError(400, 'Streaming is not supported');
+  if (body.stream !== undefined && typeof body.stream !== 'boolean') {
+    throw httpError(400, 'stream must be a boolean');
+  }
   if (body.model !== undefined && typeof body.model !== 'string') {
     throw httpError(400, 'model must be a string');
   }
   if (body.provider !== undefined && typeof body.provider !== 'string') {
     throw httpError(400, 'provider must be a string');
+  }
+  if (body.account !== undefined && typeof body.account !== 'string') {
+    throw httpError(400, 'account must be a string');
   }
   if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 20) {
     throw httpError(400, 'messages must contain between 1 and 20 items');
@@ -81,7 +101,12 @@ function validateCompletionRequest(body) {
   }
 }
 
-export function createRequestHandler({ swarm = runSwarm, apiKey = process.env.API_KEY } = {}) {
+export function createRequestHandler({
+  swarm = runSwarm,
+  swarmStream = runSwarmStream,
+  apiKey = process.env.API_KEY,
+  accounts = parseAccounts(process.env.FREE_API_ACCOUNTS)
+} = {}) {
   return async (req, res) => {
     const headers = corsHeaders(req);
     const url = new URL(req.url, `http://${HOST}`);
@@ -115,11 +140,64 @@ export function createRequestHandler({ swarm = runSwarm, apiKey = process.env.AP
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/v1/accounts') {
+        sendJson(res, 200, {
+          object: 'list',
+          data: accounts.map(({ id, provider }) => ({ id, provider }))
+        }, headers);
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
         const body = await readJson(req);
         validateCompletionRequest(body);
         const requestedProvider = body.provider || (PROVIDERS.includes(body.model) ? body.model : undefined);
-        const result = await swarm({ messages: body.messages, requestedProvider });
+
+        if (body.stream) {
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache',
+            Connection: 'keep-alive',
+            ...headers
+          });
+
+          try {
+            for await (const chunk of swarmStream({
+              messages: body.messages,
+              requestedProvider,
+              account: body.account,
+              accounts
+            })) {
+              writeSse(res, {
+                id: `chatcmpl-${randomUUID()}`,
+                object: 'chat.completion.chunk',
+                created: Math.floor(Date.now() / 1000),
+                model: body.model || chunk.provider,
+                provider: chunk.provider,
+                choices: [
+                  {
+                    index: 0,
+                    delta: { content: chunk.content },
+                    finish_reason: chunk.done ? 'stop' : null
+                  }
+                ]
+              });
+            }
+            res.write('data: [DONE]\n\n');
+          } catch (error) {
+            writeSse(res, { error: { message: error.message || 'Streaming failed' } });
+          } finally {
+            res.end();
+          }
+          return;
+        }
+
+        const result = await swarm({
+          messages: body.messages,
+          requestedProvider,
+          account: body.account,
+          accounts
+        });
 
         sendJson(res, 200, {
           id: `chatcmpl-${randomUUID()}`,

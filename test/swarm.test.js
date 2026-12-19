@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planProvider, runSwarm } from '../swarm.js';
+import { planProvider, resetAccountRotations, runSwarm, runSwarmStream } from '../swarm.js';
 
 test('planner uses requested provider', () => {
   assert.equal(planProvider({ prompt: 'Hello', requestedProvider: 'google' }), 'google');
@@ -29,6 +29,59 @@ test('swarm executes selected worker', async () => {
   assert.equal(result.provider, 'kimi');
   assert.equal(result.content, 'Hi');
   assert.deepEqual(calls, [{ provider: 'kimi', prompt: 'Hello Kimi' }]);
+});
+
+test('swarm includes conversation context', async () => {
+  let receivedPrompt;
+  await runSwarm({
+    messages: [
+      { role: 'user', content: 'Hi' },
+      { role: 'assistant', content: 'Hello' },
+      { role: 'user', content: 'How are you?' }
+    ],
+    execute: async (provider, prompt) => {
+      receivedPrompt = prompt;
+      return 'ok';
+    }
+  });
+
+  assert.equal(receivedPrompt, 'User: Hi\n\nAssistant: Hello\n\nHow are you?');
+});
+
+test('swarm rotates accounts', async () => {
+  resetAccountRotations();
+  const accounts = [
+    { id: 'a1', provider: 'openai', profileDir: '/tmp/a1' },
+    { id: 'a2', provider: 'openai', profileDir: '/tmp/a2' }
+  ];
+  const selected = [];
+  const execute = async (provider, prompt, { account } = {}) => {
+    selected.push(account.id);
+    return 'ok';
+  };
+
+  await runSwarm({ messages: [{ role: 'user', content: 'Hello' }], accounts, execute });
+  await runSwarm({ messages: [{ role: 'user', content: 'Hello' }], accounts, execute });
+
+  assert.deepEqual(selected, ['a1', 'a2']);
+});
+
+test('swarm streams deltas', async () => {
+  async function* executeStream() {
+    yield 'Hello';
+    yield ' world';
+  }
+
+  const chunks = [];
+  for await (const chunk of runSwarmStream({
+    messages: [{ role: 'user', content: 'Hello' }],
+    executeStream
+  })) {
+    chunks.push(chunk);
+  }
+
+  assert.deepEqual(chunks.map((chunk) => chunk.content), ['Hello', ' world', '']);
+  assert.equal(chunks.at(-1).done, true);
 });
 
 test('swarm rejects unsupported provider', async () => {
