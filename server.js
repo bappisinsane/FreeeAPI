@@ -1,0 +1,160 @@
+import http from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { PROVIDERS, runSwarm } from './swarm.js';
+
+const HOST = '127.0.0.1';
+const PORT = Number(process.env.PORT || 1337);
+const MAX_BODY_BYTES = 1_000_000;
+
+function httpError(statusCode, message) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+function isAllowedOrigin(origin) {
+  if (origin.startsWith('chrome-extension://')) return true;
+
+  try {
+    const url = new URL(origin);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && ['127.0.0.1', 'localhost'].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function corsHeaders(req) {
+  const origin = req.headers.origin;
+  if (!origin || !isAllowedOrigin(origin)) return {};
+  return { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' };
+}
+
+function sendJson(res, statusCode, body, headers = {}) {
+  res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8', ...headers });
+  res.end(JSON.stringify(body));
+}
+
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw httpError(413, 'Request body too large');
+    chunks.push(chunk);
+  }
+
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch {
+    throw httpError(400, 'Invalid JSON body');
+  }
+}
+
+function validateCompletionRequest(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw httpError(400, 'Invalid request body');
+  }
+  if (body.stream) throw httpError(400, 'Streaming is not supported');
+  if (body.model !== undefined && typeof body.model !== 'string') {
+    throw httpError(400, 'model must be a string');
+  }
+  if (body.provider !== undefined && typeof body.provider !== 'string') {
+    throw httpError(400, 'provider must be a string');
+  }
+  if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 20) {
+    throw httpError(400, 'messages must contain between 1 and 20 items');
+  }
+
+  for (const message of body.messages) {
+    if (!message || !['system', 'user', 'assistant'].includes(message.role) || typeof message.content !== 'string') {
+      throw httpError(400, 'Each message needs a valid role and string content');
+    }
+    if (message.content.length > 16000) {
+      throw httpError(400, 'Message content is too long');
+    }
+  }
+
+  if (!body.messages.some((message) => message.role === 'user')) {
+    throw httpError(400, 'At least one user message is required');
+  }
+}
+
+export function createRequestHandler({ swarm = runSwarm, apiKey = process.env.API_KEY } = {}) {
+  return async (req, res) => {
+    const headers = corsHeaders(req);
+    const url = new URL(req.url, `http://${HOST}`);
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        ...headers,
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+      });
+      res.end();
+      return;
+    }
+
+    if (url.pathname.startsWith('/v1/') && apiKey && req.headers.authorization !== `Bearer ${apiKey}`) {
+      sendJson(res, 401, { error: { message: 'Unauthorized', type: 'invalid_request_error' } }, headers);
+      return;
+    }
+
+    try {
+      if (req.method === 'GET' && url.pathname === '/health') {
+        sendJson(res, 200, { ok: true }, headers);
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/v1/models') {
+        sendJson(res, 200, {
+          object: 'list',
+          data: PROVIDERS.map((id) => ({ id, object: 'model', created: 0, owned_by: 'freeeapi' }))
+        }, headers);
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
+        const body = await readJson(req);
+        validateCompletionRequest(body);
+        const requestedProvider = body.provider || (PROVIDERS.includes(body.model) ? body.model : undefined);
+        const result = await swarm({ messages: body.messages, requestedProvider });
+
+        sendJson(res, 200, {
+          id: `chatcmpl-${randomUUID()}`,
+          object: 'chat.completion',
+          created: Math.floor(Date.now() / 1000),
+          model: body.model || result.provider,
+          provider: result.provider,
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: result.content },
+              finish_reason: 'stop'
+            }
+          ],
+          usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }
+        }, headers);
+        return;
+      }
+
+      sendJson(res, 404, { error: { message: 'Not found', type: 'invalid_request_error' } }, headers);
+    } catch (error) {
+      const statusCode = error.statusCode || 500;
+      sendJson(res, statusCode, {
+        error: {
+          message: error.message || 'Internal server error',
+          type: statusCode >= 500 ? 'api_error' : 'invalid_request_error'
+        }
+      }, headers);
+    }
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const server = http.createServer(createRequestHandler());
+  server.listen(PORT, HOST, () => {
+    console.log(`FreeeAPI listening on http://${HOST}:${PORT}`);
+  });
+}
