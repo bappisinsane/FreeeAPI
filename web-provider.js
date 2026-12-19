@@ -19,38 +19,76 @@ export const WEB_PROVIDERS = {
   }
 };
 
+const contexts = new Map();
+const locks = new Map();
+
 function profileDirectory(account) {
   return account?.profileDir || process.env.BROWSER_PROFILE_DIR || path.join(os.tmpdir(), 'freeeapi-browser-profile');
 }
 
-async function preparePage(provider, prompt, account) {
+async function acquireLock(key) {
+  const previous = locks.get(key) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => {
+    release = resolve;
+  });
+  locks.set(key, current);
+  await previous;
+
+  return () => {
+    release();
+    if (locks.get(key) === current) locks.delete(key);
+  };
+}
+
+async function getContext(profileDir) {
+  let context = contexts.get(profileDir);
+
+  if (!context) {
+    const { chromium } = await import('playwright');
+    context = await chromium.launchPersistentContext(profileDir, {
+      headless: process.env.HEADLESS !== 'false'
+    });
+    contexts.set(profileDir, context);
+  }
+
+  return context;
+}
+
+async function discardContext(profileDir, context) {
+  if (contexts.get(profileDir) === context) contexts.delete(profileDir);
+  await context.close().catch(() => {});
+}
+
+async function openPage(provider, account) {
   const config = WEB_PROVIDERS[provider];
   if (!config) throw new Error(`Unsupported web provider: ${provider}`);
 
-  const { chromium } = await import('playwright');
-  const context = await chromium.launchPersistentContext(profileDirectory(account), {
-    headless: process.env.HEADLESS !== 'false'
-  });
+  const profileDir = profileDirectory(account);
+  const context = await getContext(profileDir);
 
   try {
-    const page = context.pages()[0] || (await context.newPage());
+    const page = await context.newPage();
     await page.goto(config.url, { waitUntil: 'domcontentloaded' });
-
-    const input = page.locator(config.input).first();
-    await input.waitFor({ state: 'visible', timeout: 120000 });
-
-    const previousResponses = await page.locator(config.response).allInnerTexts();
-    await input.fill(prompt);
-    await input.press('Enter');
-
-    return { context, page, config, previousResponses };
+    return { context, page, config, profileDir };
   } catch (error) {
-    await context.close();
-    if (error.name === 'TimeoutError') {
-      throw new Error(`Could not automate ${provider}. Sign in to ${config.url} with the browser profile first.`);
-    }
+    await discardContext(profileDir, context);
     throw error;
   }
+}
+
+async function sendPrompt(page, config, prompt) {
+  const input = page.locator(config.input).first();
+  await input.waitFor({ state: 'visible', timeout: 120000 });
+
+  const previousResponses = await page.locator(config.response).allInnerTexts();
+  await input.fill(prompt);
+  await input.press('Enter');
+  return previousResponses;
+}
+
+async function closePage(page) {
+  if (page) await page.close().catch(() => {});
 }
 
 async function responseCandidates(page, config, prompt, previousResponses) {
@@ -76,31 +114,64 @@ async function waitForResponse(page, config, prompt, previousResponses) {
     const busy = await isBusy(page);
 
     if (candidates.length > 0 && !busy) return candidates.at(-1);
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(250);
   }
 
   throw new Error('Timed out waiting for the provider response');
 }
 
+export async function closeWebProviders() {
+  const entries = [...contexts.values()];
+  contexts.clear();
+  await Promise.all(entries.map((context) => context.close().catch(() => {})));
+}
+
 export async function askWebProvider(provider, prompt, { account } = {}) {
-  const { context, page, config, previousResponses } = await preparePage(provider, prompt, account);
+  const config = WEB_PROVIDERS[provider];
+  if (!config) throw new Error(`Unsupported web provider: ${provider}`);
+
+  const profileDir = profileDirectory(account);
+  const release = await acquireLock(profileDir);
+  let context;
+  let page;
 
   try {
-    return await waitForResponse(page, config, prompt, previousResponses);
+    const opened = await openPage(provider, account);
+    context = opened.context;
+    page = opened.page;
+    const previousResponses = await sendPrompt(page, opened.config, prompt);
+    return await waitForResponse(page, opened.config, prompt, previousResponses);
+  } catch (error) {
+    if (context) await discardContext(profileDir, context);
+    if (error.name === 'TimeoutError') {
+      throw new Error(`Could not automate ${provider}. Sign in to ${config.url} with the browser profile first.`);
+    }
+    throw error;
   } finally {
-    await context.close();
+    await closePage(page);
+    release();
   }
 }
 
 export async function* streamWebProvider(provider, prompt, { account } = {}) {
-  const { context, page, config, previousResponses } = await preparePage(provider, prompt, account);
+  const config = WEB_PROVIDERS[provider];
+  if (!config) throw new Error(`Unsupported web provider: ${provider}`);
+
+  const profileDir = profileDirectory(account);
+  const release = await acquireLock(profileDir);
+  let context;
+  let page;
 
   try {
+    const opened = await openPage(provider, account);
+    context = opened.context;
+    page = opened.page;
+    const previousResponses = await sendPrompt(page, opened.config, prompt);
     const deadline = Date.now() + 120000;
     let last = '';
 
     while (Date.now() < deadline) {
-      const candidates = await responseCandidates(page, config, prompt, previousResponses);
+      const candidates = await responseCandidates(page, opened.config, prompt, previousResponses);
       const current = candidates.at(-1) || '';
       const busy = await isBusy(page);
 
@@ -111,11 +182,18 @@ export async function* streamWebProvider(provider, prompt, { account } = {}) {
       }
 
       if (current && !busy) return;
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(250);
     }
 
     throw new Error('Timed out waiting for the provider response');
+  } catch (error) {
+    if (context) await discardContext(profileDir, context);
+    if (error.name === 'TimeoutError') {
+      throw new Error(`Could not automate ${provider}. Sign in to ${config.url} with the browser profile first.`);
+    }
+    throw error;
   } finally {
-    await context.close();
+    await closePage(page);
+    release();
   }
 }

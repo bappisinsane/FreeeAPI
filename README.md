@@ -14,7 +14,7 @@ npx playwright install chromium
 npm start
 ```
 
-The API defaults to `http://127.0.0.1:1337`.
+The API defaults to `http://127.0.0.1:1337`. Browser contexts are reused across requests, with a fresh page per request.
 
 Optional environment variables:
 

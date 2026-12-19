@@ -2,6 +2,7 @@ import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { PROVIDERS, runSwarm, runSwarmStream } from './swarm.js';
+import { closeWebProviders } from './web-provider.js';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 1337);
@@ -235,4 +236,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   server.listen(PORT, HOST, () => {
     console.log(`FreeeAPI listening on http://${HOST}:${PORT}`);
   });
+
+  const shutdown = async () => {
+    server.close();
+    await closeWebProviders();
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
