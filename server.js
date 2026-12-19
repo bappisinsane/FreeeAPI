@@ -1,8 +1,9 @@
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { PROVIDERS, runSwarm, runSwarmStream } from './swarm.js';
+import { PROVIDERS, messagesToPrompt, planProvider, providerForModel, runSwarm, runSwarmStream } from './swarm.js';
 import { closeWebProviders } from './web-provider.js';
+import { directChatCompletion, directStreamChatCompletion, hasDirectCredentials } from './direct-provider.js';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 1337);
@@ -106,7 +107,8 @@ export function createRequestHandler({
   swarm = runSwarm,
   swarmStream = runSwarmStream,
   apiKey = process.env.API_KEY,
-  accounts = parseAccounts(process.env.FREE_API_ACCOUNTS)
+  accounts = parseAccounts(process.env.FREE_API_ACCOUNTS),
+  directFetch = globalThis.fetch
 } = {}) {
   return async (req, res) => {
     const headers = corsHeaders(req);
@@ -152,7 +154,18 @@ export function createRequestHandler({
       if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
         const body = await readJson(req);
         validateCompletionRequest(body);
-        const requestedProvider = body.provider || (PROVIDERS.includes(body.model) ? body.model : undefined);
+        const prompt = messagesToPrompt(body.messages);
+        const requestedProvider = body.provider || providerForModel(body.model) || planProvider({ prompt });
+        const direct = hasDirectCredentials(requestedProvider);
+        const model = body.model && !PROVIDERS.includes(body.model) ? body.model : undefined;
+        const execute = direct
+          ? (provider) => directChatCompletion({ provider, model, messages: body.messages, fetchImpl: directFetch })
+          : undefined;
+        const executeStream = direct
+          ? (provider) => directStreamChatCompletion({ provider, model, messages: body.messages, fetchImpl: directFetch })
+          : undefined;
+        const swarmAccounts = direct ? [] : accounts;
+        const swarmAccount = direct ? undefined : body.account;
 
         if (body.stream) {
           res.writeHead(200, {
@@ -166,8 +179,9 @@ export function createRequestHandler({
             for await (const chunk of swarmStream({
               messages: body.messages,
               requestedProvider,
-              account: body.account,
-              accounts
+              account: swarmAccount,
+              accounts: swarmAccounts,
+              executeStream
             })) {
               writeSse(res, {
                 id: `chatcmpl-${randomUUID()}`,
@@ -196,8 +210,9 @@ export function createRequestHandler({
         const result = await swarm({
           messages: body.messages,
           requestedProvider,
-          account: body.account,
-          accounts
+          account: swarmAccount,
+          accounts: swarmAccounts,
+          execute
         });
 
         sendJson(res, 200, {

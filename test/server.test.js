@@ -93,6 +93,34 @@ test('chat completions streams SSE', async (t) => {
   assert.ok(text.includes('data: [DONE]'));
 });
 
+test('direct official API routing', async (t) => {
+  const previous = process.env.DEEPSEEK_API_KEY;
+  process.env.DEEPSEEK_API_KEY = 'test-direct-key';
+  t.after(() => {
+    if (previous === undefined) delete process.env.DEEPSEEK_API_KEY;
+    else process.env.DEEPSEEK_API_KEY = previous;
+  });
+
+  const directFetch = async (url) => {
+    assert.equal(url, 'https://api.deepseek.com/v1/chat/completions');
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'direct' } }] }), { status: 200 });
+  };
+  const base = await startServer(t, createRequestHandler({ directFetch }));
+  const response = await fetch(`${base}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'deepseek-chat',
+      messages: [{ role: 'user', content: 'Hello' }]
+    })
+  });
+
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.provider, 'deepseek');
+  assert.equal(data.choices[0].message.content, 'direct');
+});
+
 test('chat completions requires authentication when configured', async (t) => {
   const base = await startServer(t, createRequestHandler({ apiKey: 'test-key' }));
   const response = await fetch(`${base}/v1/models`);

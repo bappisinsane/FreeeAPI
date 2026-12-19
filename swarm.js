@@ -35,6 +35,17 @@ export function planProvider({ prompt, requestedProvider }) {
   return 'openai';
 }
 
+export function providerForModel(model) {
+  if (!model) return undefined;
+  const text = model.toLowerCase();
+
+  for (const [provider, keywords] of Object.entries(KEYWORDS)) {
+    if (keywords.some((keyword) => text.includes(keyword))) return provider;
+  }
+
+  return undefined;
+}
+
 function roleLabel(role) {
   if (role === 'assistant') return 'Assistant';
   if (role === 'system') return 'System';

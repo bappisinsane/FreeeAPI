@@ -49,6 +49,19 @@ curl http://127.0.0.1:1337/v1/chat/completions \
 
 Provider values are `openai`, `kimi`, `google`, `deepseek`, `grok`, `claude`, and `qwen`. If `model` is not a provider name, the planner routes using prompt keywords and defaults to `openai`.
 
+## Direct official APIs
+
+Set provider API keys to bypass browser automation for these providers:
+
+- `DEEPSEEK_API_KEY`
+- `XAI_API_KEY`
+- `ANTHROPIC_API_KEY`
+- `QWEN_API_KEY` or `DASHSCOPE_API_KEY`
+
+When a key is present, requests for that provider use the official API. Otherwise, FreeeAPI falls back to browser automation. Provider charges may apply.
+
+Use actual model names such as `deepseek-chat`, `grok-3`, `claude-3-5-sonnet-latest`, and `qwen-plus`, or use the provider ID to select the default model.
+
 Streaming uses server-sent events:
 
 ```bash
