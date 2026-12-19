@@ -1,6 +1,6 @@
 # FreeeAPI
 
-A browser extension and OpenAI-compatible API for automating ChatGPT, Kimi, and Google Gemini web interfaces.
+A browser extension and OpenAI-compatible API for automating multiple AI web interfaces.
 
 ## Warning
 
@@ -47,7 +47,7 @@ curl http://127.0.0.1:1337/v1/chat/completions \
   -d '{"model":"openai","messages":[{"role":"user","content":"Hello"}]}'
 ```
 
-Provider values are `openai`, `kimi`, and `google`. If `model` is not a provider name, the planner routes using prompt keywords and defaults to `openai`.
+Provider values are `openai`, `kimi`, `google`, `deepseek`, `grok`, `claude`, and `qwen`. If `model` is not a provider name, the planner routes using prompt keywords and defaults to `openai`.
 
 Streaming uses server-sent events:
 

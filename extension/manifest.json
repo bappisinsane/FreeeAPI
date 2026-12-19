@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "version": "0.1.0",
   "name": "FreeeAPI",
-  "description": "Send prompts to ChatGPT, Kimi, and Google Gemini through a local API.",
+  "description": "Send prompts to multiple AI web interfaces through a local API.",
   "permissions": ["storage"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
   "action": {

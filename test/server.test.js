@@ -23,7 +23,7 @@ test('models endpoint', async (t) => {
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.object, 'list');
-  assert.deepEqual(data.data.map((model) => model.id), ['openai', 'kimi', 'google']);
+  assert.deepEqual(data.data.map((model) => model.id), ['openai', 'kimi', 'google', 'deepseek', 'grok', 'claude', 'qwen']);
 });
 
 test('accounts endpoint', async (t) => {

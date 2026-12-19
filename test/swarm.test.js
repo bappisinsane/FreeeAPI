@@ -10,6 +10,10 @@ test('planner routes provider keywords', () => {
   assert.equal(planProvider({ prompt: 'Ask Gemini' }), 'google');
   assert.equal(planProvider({ prompt: 'Ask ChatGPT' }), 'openai');
   assert.equal(planProvider({ prompt: 'Ask Kimi' }), 'kimi');
+  assert.equal(planProvider({ prompt: 'Ask DeepSeek' }), 'deepseek');
+  assert.equal(planProvider({ prompt: 'Ask Grok' }), 'grok');
+  assert.equal(planProvider({ prompt: 'Ask Claude' }), 'claude');
+  assert.equal(planProvider({ prompt: 'Ask Qwen' }), 'qwen');
 });
 
 test('planner defaults to openai', () => {

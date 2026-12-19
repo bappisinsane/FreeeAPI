@@ -16,6 +16,26 @@ export const WEB_PROVIDERS = {
     url: 'https://gemini.google.com/',
     input: 'textarea, [contenteditable="true"]',
     response: 'message-content, .model-response-text'
+  },
+  deepseek: {
+    url: 'https://chat.deepseek.com/',
+    input: 'textarea, [contenteditable="true"]',
+    response: 'article, .md, .markdown-body'
+  },
+  grok: {
+    url: 'https://grok.com/',
+    input: 'textarea, [contenteditable="true"]',
+    response: 'article, .message-content, .markdown-body'
+  },
+  claude: {
+    url: 'https://claude.ai/',
+    input: 'textarea, [contenteditable="true"]',
+    response: 'article, .font-claude-message, .markdown'
+  },
+  qwen: {
+    url: 'https://chat.qwen.ai/',
+    input: 'textarea, [contenteditable="true"]',
+    response: 'article, .markdown-body, .response-content'
   }
 };
 

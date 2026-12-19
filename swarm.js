@@ -1,17 +1,25 @@
 import { askWebProvider, streamWebProvider } from './web-provider.js';
 
-export const PROVIDERS = ['openai', 'kimi', 'google'];
+export const PROVIDERS = ['openai', 'kimi', 'google', 'deepseek', 'grok', 'claude', 'qwen'];
 
 const KEYWORDS = {
   openai: ['openai', 'chatgpt', 'gpt'],
   kimi: ['kimi', 'moonshot'],
-  google: ['google', 'gemini']
+  google: ['google', 'gemini'],
+  deepseek: ['deepseek'],
+  grok: ['grok', 'xai'],
+  claude: ['claude', 'anthropic'],
+  qwen: ['qwen', 'tongyi']
 };
 
 const workers = {
   openai: (context) => context.execute('openai', context.prompt, { account: context.account }),
   kimi: (context) => context.execute('kimi', context.prompt, { account: context.account }),
-  google: (context) => context.execute('google', context.prompt, { account: context.account })
+  google: (context) => context.execute('google', context.prompt, { account: context.account }),
+  deepseek: (context) => context.execute('deepseek', context.prompt, { account: context.account }),
+  grok: (context) => context.execute('grok', context.prompt, { account: context.account }),
+  claude: (context) => context.execute('claude', context.prompt, { account: context.account }),
+  qwen: (context) => context.execute('qwen', context.prompt, { account: context.account })
 };
 
 const rotations = new Map();
