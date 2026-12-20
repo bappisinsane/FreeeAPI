@@ -43,6 +43,7 @@ export const WEB_PROVIDERS = Object.keys(REGISTRY_WEB_PROVIDERS).length ? REGIST
 
 const contexts = new Map();
 const locks = new Map();
+const pages = new Map();
 
 function profileDirectory(account) {
   return account?.profileDir || process.env.BROWSER_PROFILE_DIR || path.join(os.tmpdir(), 'freeeapi-browser-profile');
@@ -79,6 +80,7 @@ async function getContext(profileDir) {
 
 async function discardContext(profileDir, context) {
   if (contexts.get(profileDir) === context) contexts.delete(profileDir);
+  pages.delete(profileDir);
   await context.close().catch(() => {});
 }
 
@@ -90,8 +92,16 @@ async function openPage(provider, account) {
   const context = await getContext(profileDir);
 
   try {
-    const page = await context.newPage();
-    await page.goto(config.url, { waitUntil: 'domcontentloaded' });
+    let page = pages.get(profileDir);
+    if (!page || page.isClosed()) {
+      page = await context.newPage();
+      pages.set(profileDir, page);
+    }
+
+    if (!page.url().startsWith(config.url)) {
+      await page.goto(config.url, { waitUntil: 'domcontentloaded' });
+    }
+
     return { context, page, config, profileDir };
   } catch (error) {
     await discardContext(profileDir, context);
@@ -139,7 +149,7 @@ async function sendPrompt(page, config, prompt) {
 
   let submitted = await waitForSubmission(page, config.input, prompt);
   let sendAttempted = false;
-  if (!submitted && (await responseCandidates(page, config, prompt, previousResponses)).length === 0) {
+  if (!submitted && (await responseCandidates(page, config, prompt)).length === 0) {
     const sendButton = page.locator(config.submit || 'button[aria-label*="send" i], button[data-testid*="send" i], button[type="submit"]').first();
     if (await sendButton.count() && await sendButton.isVisible()) {
       sendAttempted = true;
@@ -148,7 +158,7 @@ async function sendPrompt(page, config, prompt) {
     }
   }
 
-  if (!submitted && !sendAttempted && (await responseCandidates(page, config, prompt, previousResponses)).length === 0) {
+  if (!submitted && !sendAttempted && (await responseCandidates(page, config, prompt)).length === 0) {
     const error = new Error('Prompt was not sent');
     error.statusCode = 502;
     throw error;
@@ -157,17 +167,11 @@ async function sendPrompt(page, config, prompt) {
   return previousResponses;
 }
 
-async function closePage(page) {
-  if (page) await page.close().catch(() => {});
-}
-
-async function responseCandidates(page, config, prompt, previousResponses) {
+async function responseCandidates(page, config, prompt) {
   const responses = await page.locator(config.response).allInnerTexts();
-  const previous = previousResponses.map((text) => text.trim());
-
   return responses
     .map((text) => text.trim())
-    .filter((text) => text && text !== prompt && !previous.includes(text));
+    .filter((text) => text && text !== prompt);
 }
 
 async function isBusy(page) {
@@ -178,21 +182,30 @@ async function isBusy(page) {
 
 async function waitForResponse(page, config, prompt, previousResponses) {
   const deadline = Date.now() + 120000;
+  const previousLast = previousResponses
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .at(-1) || '';
   let last = '';
   let lastChange = Date.now();
+  let seenBusy = false;
 
   while (Date.now() < deadline) {
-    const candidates = await responseCandidates(page, config, prompt, previousResponses);
+    const candidates = await responseCandidates(page, config, prompt);
     const current = candidates.at(-1) || '';
     const now = Date.now();
+    const busy = await isBusy(page);
+    if (busy) seenBusy = true;
 
+    const changed = current !== previousLast;
     if (current && current !== last) {
       last = current;
       lastChange = now;
     }
 
-    const busy = await isBusy(page);
-    if (current && (!busy || now - lastChange >= 2000)) return current;
+    if (current && (changed || seenBusy) && (!busy || now - lastChange >= 2000)) {
+      return current;
+    }
     await page.waitForTimeout(250);
   }
 
@@ -202,7 +215,13 @@ async function waitForResponse(page, config, prompt, previousResponses) {
 export async function closeWebProviders() {
   const entries = [...contexts.values()];
   contexts.clear();
+  pages.clear();
   await Promise.all(entries.map((context) => context.close().catch(() => {})));
+}
+
+export async function closeProviderContext(profileDir) {
+  const context = contexts.get(profileDir);
+  if (context) await discardContext(profileDir, context);
 }
 
 export async function askWebProvider(provider, prompt, { account } = {}) {
@@ -227,7 +246,6 @@ export async function askWebProvider(provider, prompt, { account } = {}) {
     }
     throw error;
   } finally {
-    await closePage(page);
     release();
   }
 }
@@ -247,23 +265,31 @@ export async function* streamWebProvider(provider, prompt, { account } = {}) {
     page = opened.page;
     const previousResponses = await sendPrompt(page, opened.config, prompt);
     const deadline = Date.now() + 120000;
+    const previousLast = previousResponses
+      .map((text) => text.trim())
+      .filter(Boolean)
+      .at(-1) || '';
     let last = '';
     let lastChange = Date.now();
+    let seenBusy = false;
 
     while (Date.now() < deadline) {
-      const candidates = await responseCandidates(page, opened.config, prompt, previousResponses);
+      const candidates = await responseCandidates(page, opened.config, prompt);
       const current = candidates.at(-1) || '';
       const now = Date.now();
+      const busy = await isBusy(page);
+      if (busy) seenBusy = true;
 
-      if (current && current !== last) {
+      const changed = current !== previousLast;
+      const shouldEmit = current && current !== last && (changed || (!busy && seenBusy));
+      if (shouldEmit) {
         if (current.startsWith(last)) yield current.slice(last.length);
         else yield current;
         last = current;
         lastChange = now;
       }
 
-      const busy = await isBusy(page);
-      if (current && (!busy || now - lastChange >= 2000)) return;
+      if (current && (changed || seenBusy) && (!busy || now - lastChange >= 2000)) return;
       await page.waitForTimeout(250);
     }
 
@@ -275,7 +301,6 @@ export async function* streamWebProvider(provider, prompt, { account } = {}) {
     }
     throw error;
   } finally {
-    await closePage(page);
     release();
   }
 }

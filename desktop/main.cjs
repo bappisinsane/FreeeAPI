@@ -20,6 +20,7 @@ function profilesRoot() {
 }
 
 async function createApiServer() {
+  process.env.HEADLESS = 'true';
   const { createRequestHandler } = await import('../server.js');
   const { PROVIDERS } = await import('../swarm.js');
   fs.mkdirSync(profilesRoot(), { recursive: true });
@@ -76,9 +77,10 @@ async function signInProvider(provider) {
   const labels = await getProviderLabels();
   if (!labels[provider]) throw new Error(`Unknown provider: ${provider}`);
   const { chromium } = await import('playwright');
-  const { WEB_PROVIDERS } = await import('../web-provider.js');
+  const { WEB_PROVIDERS, closeProviderContext } = await import('../web-provider.js');
   const profileDir = path.join(profilesRoot(), provider);
   fs.mkdirSync(profileDir, { recursive: true });
+  await closeProviderContext(profileDir);
   const context = await chromium.launchPersistentContext(profileDir, { headless: false });
   const page = context.pages()[0] || (await context.newPage());
   await page.goto(WEB_PROVIDERS[provider].url, { waitUntil: 'domcontentloaded' });
