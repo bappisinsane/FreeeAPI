@@ -98,3 +98,33 @@ test('swarm rejects unsupported provider', async () => {
     (error) => error.statusCode === 400
   );
 });
+
+test('swarm retries transient worker failures', async () => {
+  let attempts = 0;
+  const result = await runSwarm({
+    messages: [{ role: 'user', content: 'Hello' }],
+    execute: async () => {
+      attempts += 1;
+      if (attempts < 3) throw new Error('temporary failure');
+      return 'ok';
+    }
+  });
+
+  assert.equal(result.content, 'ok');
+  assert.equal(attempts, 3);
+});
+
+test('swarm does not retry response timeouts', async () => {
+  let attempts = 0;
+  await assert.rejects(
+    runSwarm({
+      messages: [{ role: 'user', content: 'Hello' }],
+      execute: async () => {
+        attempts += 1;
+        throw new Error('Timed out waiting for the provider response');
+      }
+    }),
+    (error) => error.statusCode === 502
+  );
+  assert.equal(attempts, 1);
+});

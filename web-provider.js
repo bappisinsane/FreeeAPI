@@ -97,13 +97,59 @@ async function openPage(provider, account) {
   }
 }
 
+async function waitForSubmission(page, inputSelector, prompt) {
+  try {
+    await page.waitForFunction(
+      ({ inputSelector, prompt }) => {
+        const element = document.querySelector(inputSelector);
+        const busy = /thinking|generating|writing a response/i.test(document.body?.innerText || '');
+        if (busy) return true;
+        if (!element) return true;
+        const value = element.value || element.innerText || '';
+        return value.trim() !== prompt.trim();
+      },
+      { inputSelector, prompt },
+      { timeout: 3000 }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function sendPrompt(page, config, prompt) {
   const input = page.locator(config.input).first();
-  await input.waitFor({ state: 'visible', timeout: 120000 });
+
+  try {
+    await input.waitFor({ state: 'visible', timeout: 15000 });
+  } catch (error) {
+    if (error.name === 'TimeoutError') {
+      const authError = new Error(`Sign in required for ${config.url} or prompt input not found`);
+      authError.statusCode = 401;
+      throw authError;
+    }
+    throw error;
+  }
 
   const previousResponses = await page.locator(config.response).allInnerTexts();
   await input.fill(prompt);
   await input.press('Enter');
+
+  let submitted = await waitForSubmission(page, config.input, prompt);
+  if (!submitted && (await responseCandidates(page, config, prompt, previousResponses)).length === 0) {
+    const sendButton = page.locator('button[aria-label*="send" i], button[data-testid*="send" i], button[type="submit"]').first();
+    if (await sendButton.count() && await sendButton.isVisible()) {
+      await sendButton.click();
+      submitted = await waitForSubmission(page, config.input, prompt);
+    }
+  }
+
+  if (!submitted && (await responseCandidates(page, config, prompt, previousResponses)).length === 0) {
+    const error = new Error('Prompt was not sent');
+    error.statusCode = 502;
+    throw error;
+  }
+
   return previousResponses;
 }
 
@@ -128,12 +174,21 @@ async function isBusy(page) {
 
 async function waitForResponse(page, config, prompt, previousResponses) {
   const deadline = Date.now() + 120000;
+  let last = '';
+  let lastChange = Date.now();
 
   while (Date.now() < deadline) {
     const candidates = await responseCandidates(page, config, prompt, previousResponses);
-    const busy = await isBusy(page);
+    const current = candidates.at(-1) || '';
+    const now = Date.now();
 
-    if (candidates.length > 0 && !busy) return candidates.at(-1);
+    if (current && current !== last) {
+      last = current;
+      lastChange = now;
+    }
+
+    const busy = await isBusy(page);
+    if (current && (!busy || now - lastChange >= 2000)) return current;
     await page.waitForTimeout(250);
   }
 
@@ -189,19 +244,22 @@ export async function* streamWebProvider(provider, prompt, { account } = {}) {
     const previousResponses = await sendPrompt(page, opened.config, prompt);
     const deadline = Date.now() + 120000;
     let last = '';
+    let lastChange = Date.now();
 
     while (Date.now() < deadline) {
       const candidates = await responseCandidates(page, opened.config, prompt, previousResponses);
       const current = candidates.at(-1) || '';
-      const busy = await isBusy(page);
+      const now = Date.now();
 
       if (current && current !== last) {
         if (current.startsWith(last)) yield current.slice(last.length);
         else yield current;
         last = current;
+        lastChange = now;
       }
 
-      if (current && !busy) return;
+      const busy = await isBusy(page);
+      if (current && (!busy || now - lastChange >= 2000)) return;
       await page.waitForTimeout(250);
     }
 

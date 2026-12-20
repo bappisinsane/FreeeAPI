@@ -23,6 +23,18 @@ const workers = {
 };
 
 const rotations = new Map();
+const MAX_RETRIES = 3;
+const RETRY_DELAYS = [250, 500];
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryable(error) {
+  return error.statusCode !== 400
+    && error.statusCode !== 401
+    && !error.message.includes('Timed out waiting for the provider response');
+}
 
 export function planProvider({ prompt, requestedProvider }) {
   if (requestedProvider) return requestedProvider;
@@ -125,26 +137,49 @@ export function resetAccountRotations() {
 
 export async function runSwarm({ messages, requestedProvider, execute = askWebProvider, accounts = [], account }) {
   const context = prepareContext({ messages, requestedProvider, accounts, account, execute });
+  let lastError;
 
-  try {
-    context.response = await workers[context.provider](context);
-  } catch (error) {
-    throw providerError(error);
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt += 1) {
+    try {
+      context.response = await workers[context.provider](context);
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      if (!isRetryable(error) || attempt === MAX_RETRIES - 1) {
+        throw providerError(error);
+      }
+      await sleep(RETRY_DELAYS[attempt]);
+    }
   }
 
+  if (lastError) throw providerError(lastError);
   return { provider: context.provider, content: context.response, account: context.account?.id };
 }
 
 export async function* runSwarmStream({ messages, requestedProvider, accounts = [], account, executeStream = streamWebProvider }) {
   const context = prepareContext({ messages, requestedProvider, accounts, account, execute: null });
+  let lastError;
 
-  try {
-    for await (const delta of executeStream(context.provider, context.prompt, { account: context.account })) {
-      yield { provider: context.provider, content: delta, done: false };
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt += 1) {
+    let yielded = false;
+
+    try {
+      for await (const delta of executeStream(context.provider, context.prompt, { account: context.account })) {
+        yielded = true;
+        yield { provider: context.provider, content: delta, done: false };
+      }
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      if (yielded || !isRetryable(error) || attempt === MAX_RETRIES - 1) {
+        throw providerError(error);
+      }
+      await sleep(RETRY_DELAYS[attempt]);
     }
-  } catch (error) {
-    throw providerError(error);
   }
 
+  if (lastError) throw providerError(lastError);
   yield { provider: context.provider, content: '', done: true };
 }
