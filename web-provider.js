@@ -72,6 +72,8 @@ async function getContext(profileDir) {
     context = await chromium.launchPersistentContext(profileDir, {
       headless: process.env.HEADLESS !== 'false'
     });
+    context.setDefaultTimeout(15000);
+    context.setDefaultNavigationTimeout(15000);
     contexts.set(profileDir, context);
   }
 
@@ -82,6 +84,14 @@ async function discardContext(profileDir, context) {
   if (contexts.get(profileDir) === context) contexts.delete(profileDir);
   pages.delete(profileDir);
   await context.close().catch(() => {});
+}
+
+async function isSignInRequired(page) {
+  return page.evaluate(() => {
+    const url = location.href;
+    if (/accounts\.google\.com|\/login|\/signin|\/sign-in|\/auth/i.test(url)) return true;
+    return Boolean(document.querySelector('input[type="password"]'));
+  });
 }
 
 async function openPage(provider, account) {
@@ -100,6 +110,12 @@ async function openPage(provider, account) {
 
     if (!page.url().startsWith(config.url)) {
       await page.goto(config.url, { waitUntil: 'domcontentloaded' });
+    }
+
+    if (await isSignInRequired(page)) {
+      const error = new Error(`Sign in required for ${config.url}`);
+      error.statusCode = 401;
+      throw error;
     }
 
     return { context, page, config, profileDir };
@@ -242,7 +258,9 @@ export async function askWebProvider(provider, prompt, { account } = {}) {
   } catch (error) {
     if (context) await discardContext(profileDir, context);
     if (error.name === 'TimeoutError') {
-      throw new Error(`Could not automate ${provider}. Sign in to ${config.url} with the browser profile first.`);
+      const authError = new Error(`Could not automate ${provider}. Sign in to ${config.url} with the browser profile first.`);
+      authError.statusCode = 401;
+      throw authError;
     }
     throw error;
   } finally {
@@ -297,7 +315,9 @@ export async function* streamWebProvider(provider, prompt, { account } = {}) {
   } catch (error) {
     if (context) await discardContext(profileDir, context);
     if (error.name === 'TimeoutError') {
-      throw new Error(`Could not automate ${provider}. Sign in to ${config.url} with the browser profile first.`);
+      const authError = new Error(`Could not automate ${provider}. Sign in to ${config.url} with the browser profile first.`);
+      authError.statusCode = 401;
+      throw authError;
     }
     throw error;
   } finally {

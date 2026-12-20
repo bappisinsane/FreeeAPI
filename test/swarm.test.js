@@ -143,3 +143,17 @@ test('swarm does not retry prompt submission errors', async () => {
   );
   assert.equal(attempts, 1);
 });
+
+test('swarm preserves authentication errors', async () => {
+  const error = new Error('Sign in required');
+  error.statusCode = 401;
+  await assert.rejects(
+    runSwarm({
+      messages: [{ role: 'user', content: 'Hello' }],
+      execute: async () => {
+        throw error;
+      }
+    }),
+    (err) => err.statusCode === 401
+  );
+});
