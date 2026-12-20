@@ -34,7 +34,8 @@ function sleep(ms) {
 function isRetryable(error) {
   return error.statusCode !== 400
     && error.statusCode !== 401
-    && !error.message.includes('Timed out waiting for the provider response');
+    && !error.message.includes('Timed out waiting for the provider response')
+    && !error.message.includes('Prompt was not sent');
 }
 
 export function planProvider({ prompt, requestedProvider }) {

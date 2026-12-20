@@ -138,15 +138,17 @@ async function sendPrompt(page, config, prompt) {
   await input.press('Enter');
 
   let submitted = await waitForSubmission(page, config.input, prompt);
+  let sendAttempted = false;
   if (!submitted && (await responseCandidates(page, config, prompt, previousResponses)).length === 0) {
     const sendButton = page.locator(config.submit || 'button[aria-label*="send" i], button[data-testid*="send" i], button[type="submit"]').first();
     if (await sendButton.count() && await sendButton.isVisible()) {
+      sendAttempted = true;
       await sendButton.click();
       submitted = await waitForSubmission(page, config.input, prompt);
     }
   }
 
-  if (!submitted && (await responseCandidates(page, config, prompt, previousResponses)).length === 0) {
+  if (!submitted && !sendAttempted && (await responseCandidates(page, config, prompt, previousResponses)).length === 0) {
     const error = new Error('Prompt was not sent');
     error.statusCode = 502;
     throw error;

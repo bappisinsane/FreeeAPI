@@ -128,3 +128,18 @@ test('swarm does not retry response timeouts', async () => {
   );
   assert.equal(attempts, 1);
 });
+
+test('swarm does not retry prompt submission errors', async () => {
+  let attempts = 0;
+  await assert.rejects(
+    runSwarm({
+      messages: [{ role: 'user', content: 'Hello' }],
+      execute: async () => {
+        attempts += 1;
+        throw new Error('Prompt was not sent');
+      }
+    }),
+    (error) => error.statusCode === 502
+  );
+  assert.equal(attempts, 1);
+});
