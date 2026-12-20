@@ -10,7 +10,7 @@ export const WEB_PROVIDERS = {
   kimi: {
     url: 'https://www.kimi.com/',
     input: 'textarea, [contenteditable="true"]',
-    response: 'article, .cm-gap'
+    response: 'article, .segment.segment-assistant .segment-content-box, .segment-assistant, .chat-content-item-assistant, .cm-gap'
   },
   google: {
     url: 'https://gemini.google.com/',
@@ -25,7 +25,7 @@ export const WEB_PROVIDERS = {
   grok: {
     url: 'https://grok.com/',
     input: 'textarea, [contenteditable="true"]',
-    response: 'article, .message-content, .markdown-body'
+    response: '[data-testid="assistant-message"], .response-content-markdown, article, .message-bubble, .message-content, .markdown-body'
   },
   claude: {
     url: 'https://claude.ai/',
@@ -35,7 +35,7 @@ export const WEB_PROVIDERS = {
   qwen: {
     url: 'https://chat.qwen.ai/',
     input: 'textarea, [contenteditable="true"]',
-    response: 'article, .markdown-body, .response-content'
+    response: 'div.response-message-content.phase-answer, .response-message-content, article, .markdown-body, .response-content'
   }
 };
 

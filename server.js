@@ -168,6 +168,18 @@ export function createRequestHandler({
         const swarmAccount = direct ? undefined : body.account;
 
         if (body.stream) {
+          const stream = swarmStream({
+            messages: body.messages,
+            requestedProvider,
+            account: swarmAccount,
+            accounts: swarmAccounts,
+            executeStream
+          })[Symbol.asyncIterator]();
+
+          // Wait for the first chunk before sending headers so start-up errors
+          // can be returned as a normal non-200 JSON error response.
+          const first = await stream.next();
+
           res.writeHead(200, {
             'Content-Type': 'text/event-stream; charset=utf-8',
             'Cache-Control': 'no-cache',
@@ -175,33 +187,36 @@ export function createRequestHandler({
             ...headers
           });
 
+          const writeChunk = (chunk) => {
+            writeSse(res, {
+              id: `chatcmpl-${randomUUID()}`,
+              object: 'chat.completion.chunk',
+              created: Math.floor(Date.now() / 1000),
+              model: body.model || chunk.provider,
+              provider: chunk.provider,
+              choices: [
+                {
+                  index: 0,
+                  delta: { content: chunk.content },
+                  finish_reason: chunk.done ? 'stop' : null
+                }
+              ]
+            });
+          };
+
           try {
-            for await (const chunk of swarmStream({
-              messages: body.messages,
-              requestedProvider,
-              account: swarmAccount,
-              accounts: swarmAccounts,
-              executeStream
-            })) {
-              writeSse(res, {
-                id: `chatcmpl-${randomUUID()}`,
-                object: 'chat.completion.chunk',
-                created: Math.floor(Date.now() / 1000),
-                model: body.model || chunk.provider,
-                provider: chunk.provider,
-                choices: [
-                  {
-                    index: 0,
-                    delta: { content: chunk.content },
-                    finish_reason: chunk.done ? 'stop' : null
-                  }
-                ]
-              });
+            if (!first.done) {
+              writeChunk(first.value);
+              while (true) {
+                const next = await stream.next();
+                if (next.done) break;
+                writeChunk(next.value);
+              }
             }
-            res.write('data: [DONE]\n\n');
           } catch (error) {
             writeSse(res, { error: { message: error.message || 'Streaming failed' } });
           } finally {
+            res.write('data: [DONE]\n\n');
             res.end();
           }
           return;

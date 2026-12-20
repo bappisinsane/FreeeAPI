@@ -93,6 +93,56 @@ test('chat completions streams SSE', async (t) => {
   assert.ok(text.includes('data: [DONE]'));
 });
 
+test('chat completions stream errors before start return non-200', async (t) => {
+  async function* swarmStream() {
+    const error = new Error('Provider failed to start');
+    error.statusCode = 502;
+    throw error;
+  }
+
+  const base = await startServer(t, createRequestHandler({ swarmStream }));
+  const response = await fetch(`${base}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'openai',
+      stream: true,
+      messages: [{ role: 'user', content: 'Hello' }]
+    })
+  });
+
+  assert.equal(response.status, 502);
+  assert.match(response.headers.get('content-type'), /application\/json/);
+  const data = await response.json();
+  assert.equal(data.error.message, 'Provider failed to start');
+  assert.equal(data.error.type, 'api_error');
+});
+
+test('chat completions stream errors during stream send error and DONE', async (t) => {
+  async function* swarmStream() {
+    yield { provider: 'openai', content: 'Hello', done: false };
+    throw new Error('Stream broke mid-response');
+  }
+
+  const base = await startServer(t, createRequestHandler({ swarmStream }));
+  const response = await fetch(`${base}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'openai',
+      stream: true,
+      messages: [{ role: 'user', content: 'Hello' }]
+    })
+  });
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/event-stream/);
+  const text = await response.text();
+  assert.ok(text.includes('"content":"Hello"'));
+  assert.ok(text.includes('"error":{"message":"Stream broke mid-response"}'));
+  assert.ok(text.trimEnd().endsWith('data: [DONE]'));
+});
+
 test('direct official API routing', async (t) => {
   const previous = process.env.DEEPSEEK_API_KEY;
   process.env.DEEPSEEK_API_KEY = 'test-direct-key';
