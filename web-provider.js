@@ -72,8 +72,8 @@ async function getContext(profileDir) {
     context = await chromium.launchPersistentContext(profileDir, {
       headless: process.env.HEADLESS !== 'false'
     });
-    context.setDefaultTimeout(15000);
-    context.setDefaultNavigationTimeout(15000);
+    context.setDefaultTimeout(10000);
+    context.setDefaultNavigationTimeout(10000);
     contexts.set(profileDir, context);
   }
 
@@ -82,7 +82,9 @@ async function getContext(profileDir) {
 
 async function discardContext(profileDir, context) {
   if (contexts.get(profileDir) === context) contexts.delete(profileDir);
-  pages.delete(profileDir);
+  for (const key of pages.keys()) {
+    if (key.startsWith(`${profileDir}::`)) pages.delete(key);
+  }
   await context.close().catch(() => {});
 }
 
@@ -102,10 +104,11 @@ async function openPage(provider, account) {
   const context = await getContext(profileDir);
 
   try {
-    let page = pages.get(profileDir);
+    const pageKey = `${profileDir}::${provider}`;
+    let page = pages.get(pageKey);
     if (!page || page.isClosed()) {
       page = await context.newPage();
-      pages.set(profileDir, page);
+      pages.set(pageKey, page);
     }
 
     if (!page.url().startsWith(config.url)) {
@@ -149,7 +152,7 @@ async function sendPrompt(page, config, prompt) {
   const input = page.locator(config.input).first();
 
   try {
-    await input.waitFor({ state: 'visible', timeout: 15000 });
+    await input.waitFor({ state: 'visible', timeout: 10000 });
   } catch (error) {
     if (error.name === 'TimeoutError') {
       const authError = new Error(`Sign in required for ${config.url} or prompt input not found`);
