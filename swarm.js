@@ -1,6 +1,7 @@
 import { askWebProvider, streamWebProvider } from './web-provider.js';
 
-export const PROVIDERS = ['openai', 'kimi', 'google', 'deepseek', 'grok', 'claude', 'qwen'];
+import { PROVIDERS as REGISTRY_PROVIDERS } from './provider-registry.js';
+export const PROVIDERS = REGISTRY_PROVIDERS.length ? REGISTRY_PROVIDERS : ['openai', 'kimi', 'google', 'deepseek', 'grok', 'claude', 'qwen'];
 
 const KEYWORDS = {
   openai: ['openai', 'chatgpt', 'gpt'],

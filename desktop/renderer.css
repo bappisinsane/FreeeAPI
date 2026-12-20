@@ -1,5 +1,15 @@
 :root {
   color-scheme: dark;
+  --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%);
+  --glass-bg: rgba(255, 255, 255, 0.05);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --accent: #6366f1;
+  --accent-hover: #4f46e5;
+  --radius: 16px;
+  --spacing: 24px;
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
 }
 
 * {
@@ -8,36 +18,48 @@
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  color: #e2e8f0;
-  background: #0f172a;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  color: var(--text-primary);
+  background: var(--bg-gradient);
+  min-height: 100vh;
+  overflow-x: hidden;
 }
 
 .app {
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 320px 1fr;
   min-height: 100vh;
 }
 
 .sidebar {
-  padding: 24px;
-  background: #111c33;
-  border-right: 1px solid #263453;
+  padding: var(--spacing);
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  border-right: 1px solid var(--glass-border);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
 }
 
 h1 {
   margin: 0;
-  font-size: 24px;
+  font-size: 28px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #a5b4fc, #c4b5fd);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
 
 .subtitle {
-  margin: 4px 0 24px;
-  color: #94a3b8;
+  margin: 4px 0 var(--spacing);
+  color: var(--text-secondary);
+  font-size: 14px;
 }
 
 .provider-list {
-  display: grid;
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .provider-item {
@@ -45,58 +67,91 @@ h1 {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  background: #172554;
-  border: 1px solid #334155;
-  border-radius: 8px;
+  padding: 12px 16px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.provider-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+.provider-item span {
+  font-weight: 500;
 }
 
 .content {
-  display: grid;
-  gap: 16px;
-  align-content: start;
-  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing);
+  padding: var(--spacing);
+  overflow-y: auto;
 }
 
 .topbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: var(--spacing);
+  background: var(--glass-bg);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 
 .topbar h2 {
   margin: 0 0 6px;
-  font-size: 18px;
+  font-size: 20px;
+  font-weight: 600;
 }
 
 code {
-  color: #93c5fd;
+  color: #a5b4fc;
+  font-family: 'Fira Code', monospace;
+  font-size: 14px;
 }
 
 .badge {
-  padding: 4px 10px;
+  padding: 6px 12px;
   border-radius: 999px;
   color: #dcfce7;
-  background: #166534;
+  background: rgba(34, 197, 94, 0.2);
+  border: 1px solid rgba(34, 197, 94, 0.3);
   font-size: 12px;
+  font-weight: 600;
 }
 
 .panel {
   display: grid;
-  gap: 10px;
-  padding: 20px;
-  background: #111c33;
-  border: 1px solid #263453;
-  border-radius: 12px;
+  gap: 16px;
+  padding: var(--spacing);
+  background: var(--glass-bg);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  animation: fadeIn 0.4s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .panel h3 {
   margin: 0;
+  font-size: 18px;
+  font-weight: 600;
 }
 
 label {
-  color: #cbd5e1;
+  color: var(--text-secondary);
   font-size: 13px;
+  font-weight: 500;
 }
 
 select,
@@ -109,55 +164,90 @@ pre {
 select,
 textarea {
   width: 100%;
-  padding: 10px;
-  color: #e2e8f0;
-  background: #0f172a;
-  border: 1px solid #334155;
-  border-radius: 8px;
+  padding: 12px;
+  color: var(--text-primary);
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  transition: border-color 0.2s ease;
+}
+
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 
 textarea {
   resize: vertical;
+  min-height: 100px;
 }
 
 button {
-  padding: 10px 14px;
+  padding: 10px 16px;
   color: #fff;
-  background: #3b82f6;
+  background: var(--accent);
   border: 0;
-  border-radius: 8px;
+  border-radius: 12px;
   cursor: pointer;
+  font-weight: 600;
+  transition: background 0.2s ease, transform 0.1s ease;
+}
+
+button:hover {
+  background: var(--accent-hover);
+  transform: scale(1.02);
+}
+
+button:active {
+  transform: scale(0.98);
 }
 
 button:disabled {
-  cursor: wait;
-  opacity: 0.6;
+  cursor: not-allowed;
+  opacity: 0.5;
+  transform: none;
 }
 
 button.small {
-  padding: 6px 10px;
+  padding: 6px 12px;
   font-size: 12px;
+}
+
+button.secondary {
+  background: transparent;
+  border: 1px solid var(--glass-border);
+  color: var(--text-primary);
+}
+
+button.secondary:hover {
+  background: var(--glass-bg);
 }
 
 #status {
   min-height: 18px;
   margin: 0;
-  color: #94a3b8;
+  color: var(--text-secondary);
+  font-size: 14px;
 }
 
 pre {
   max-height: 320px;
   margin: 0;
-  padding: 12px;
+  padding: 16px;
   overflow: auto;
   white-space: pre-wrap;
-  background: #0f172a;
-  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  font-family: 'Fira Code', monospace;
+  font-size: 13px;
 }
 
 .hint {
-  color: #94a3b8;
+  color: var(--text-secondary);
   font-size: 13px;
+  margin: 0;
 }
 
 @media (max-width: 800px) {
@@ -167,6 +257,24 @@ pre {
 
   .sidebar {
     border-right: 0;
-    border-bottom: 1px solid #263453;
+    border-bottom: 1px solid var(--glass-border);
+  }
+}
+
+/* Accessibility: focus styles */
+button:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .provider-item,
+  .panel,
+  button {
+    transition: none;
+    animation: none;
   }
 }

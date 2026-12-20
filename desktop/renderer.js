@@ -19,24 +19,40 @@ async function loadProviders() {
     item.className = 'provider-item';
     const label = document.createElement('span');
     label.textContent = provider.label;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'small';
-    button.textContent = 'Sign in';
-    button.addEventListener('click', async () => {
-      button.disabled = true;
-      button.textContent = 'Opening...';
+    const signInBtn = document.createElement('button');
+    signInBtn.type = 'button';
+    signInBtn.className = 'small';
+    signInBtn.textContent = 'Sign in';
+    signInBtn.addEventListener('click', async () => {
+      signInBtn.disabled = true;
+      signInBtn.textContent = 'Opening...';
       const result = await window.desktopAPI.signIn(provider.id);
-      button.disabled = false;
+      signInBtn.disabled = false;
       if (result.ok) {
-        button.textContent = 'Profile ready';
+        signInBtn.textContent = 'Profile ready';
         statusText.textContent = 'Browser profile ready.';
       } else {
-        button.textContent = 'Sign in';
+        signInBtn.textContent = 'Sign in';
         statusText.textContent = result.error || 'Sign-in failed';
       }
     });
-    item.append(label, button);
+
+    const openBrowserBtn = document.createElement('button');
+    openBrowserBtn.type = 'button';
+    openBrowserBtn.className = 'small secondary';
+    openBrowserBtn.textContent = 'Open in browser';
+    openBrowserBtn.addEventListener('click', async () => {
+      openBrowserBtn.disabled = true;
+      const result = await window.desktopAPI.openProviderUrl(provider.id);
+      openBrowserBtn.disabled = false;
+      if (result.ok) {
+        statusText.textContent = 'Opened in default browser. Sign in there, then come back.';
+      } else {
+        statusText.textContent = result.error || 'Could not open browser';
+      }
+    });
+
+    item.append(label, signInBtn, openBrowserBtn);
     providerList.append(item);
   }
 }

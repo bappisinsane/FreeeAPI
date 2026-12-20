@@ -1,7 +1,9 @@
 import os from 'node:os';
 import path from 'node:path';
 
-export const WEB_PROVIDERS = {
+import { WEB_PROVIDERS as REGISTRY_WEB_PROVIDERS } from './provider-registry.js';
+
+export const WEB_PROVIDERS = Object.keys(REGISTRY_WEB_PROVIDERS).length ? REGISTRY_WEB_PROVIDERS : {
   openai: {
     url: 'https://chatgpt.com/',
     input: 'textarea, [contenteditable="true"]',

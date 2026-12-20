@@ -1,20 +1,19 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const http = require('node:http');
 const path = require('node:path');
 const fs = require('node:fs');
 
-const PROVIDER_LABELS = {
-  openai: 'ChatGPT',
-  kimi: 'Kimi',
-  google: 'Google Gemini',
-  deepseek: 'DeepSeek',
-  grok: 'Grok',
-  claude: 'Claude',
-  qwen: 'Qwen'
-};
-
 let apiServer;
 let apiPort;
+
+async function getProviderLabels() {
+  const { providersData } = await import('../provider-registry.js');
+  const labels = {};
+  for (const p of providersData) {
+    labels[p.id] = p.label;
+  }
+  return labels;
+}
 
 function profilesRoot() {
   return path.join(app.getPath('userData'), 'profiles');
@@ -74,7 +73,8 @@ function createWindow() {
 }
 
 async function signInProvider(provider) {
-  if (!PROVIDER_LABELS[provider]) throw new Error(`Unknown provider: ${provider}`);
+  const labels = await getProviderLabels();
+  if (!labels[provider]) throw new Error(`Unknown provider: ${provider}`);
   const { chromium } = await import('playwright');
   const { WEB_PROVIDERS } = await import('../web-provider.js');
   const profileDir = path.join(profilesRoot(), provider);
@@ -99,11 +99,26 @@ async function signInProvider(provider) {
 }
 
 function registerIpc() {
-  ipcMain.handle('providers:list', () => Object.entries(PROVIDER_LABELS).map(([id, label]) => ({ id, label })));
+  ipcMain.handle('providers:list', async () => {
+    const labels = await getProviderLabels();
+    return Object.entries(labels).map(([id, label]) => ({ id, label }));
+  });
 
   ipcMain.handle('provider:sign-in', async (event, provider) => {
     try {
       await signInProvider(provider);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('provider:open-default-browser', async (event, provider) => {
+    const { WEB_PROVIDERS } = await import('../web-provider.js');
+    const config = WEB_PROVIDERS[provider];
+    if (!config) return { ok: false, error: 'Unknown provider' };
+    try {
+      await shell.openExternal(config.url);
       return { ok: true };
     } catch (error) {
       return { ok: false, error: error.message };
