@@ -3,15 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Local OpenAI-compatible API and browser extension for web-based AI providers.",
+  "description": "Local universal API and desktop app for AI providers.",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "desktop": "electron desktop/main.cjs"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "playwright": "^1.51.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
   }
 }

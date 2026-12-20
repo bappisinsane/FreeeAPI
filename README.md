@@ -31,6 +31,16 @@ Example accounts configuration:
 export FREE_API_ACCOUNTS='[{"id":"gpt-1","provider":"openai","profileDir":"/profiles/gpt-1"},{"id":"gemini-1","provider":"google","profileDir":"/profiles/gemini-1"}]'
 ```
 
+## Desktop app
+
+Run:
+
+```bash
+npm run desktop
+```
+
+The desktop app starts the universal API on loopback and shows the API URL in the window. Use the provider sidebar to open a sign-in browser window for each provider. Sign in there and close the browser window when finished. Each provider uses its own persistent profile.
+
 ## Browser extension
 
 1. Open `chrome://extensions`.

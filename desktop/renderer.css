@@ -1,0 +1,172 @@
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: #e2e8f0;
+  background: #0f172a;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  min-height: 100vh;
+}
+
+.sidebar {
+  padding: 24px;
+  background: #111c33;
+  border-right: 1px solid #263453;
+}
+
+h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.subtitle {
+  margin: 4px 0 24px;
+  color: #94a3b8;
+}
+
+.provider-list {
+  display: grid;
+  gap: 10px;
+}
+
+.provider-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #172554;
+  border: 1px solid #334155;
+  border-radius: 8px;
+}
+
+.content {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  padding: 24px;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.topbar h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+code {
+  color: #93c5fd;
+}
+
+.badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: #dcfce7;
+  background: #166534;
+  font-size: 12px;
+}
+
+.panel {
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  background: #111c33;
+  border: 1px solid #263453;
+  border-radius: 12px;
+}
+
+.panel h3 {
+  margin: 0;
+}
+
+label {
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+select,
+textarea,
+button,
+pre {
+  font: inherit;
+}
+
+select,
+textarea {
+  width: 100%;
+  padding: 10px;
+  color: #e2e8f0;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 8px;
+}
+
+textarea {
+  resize: vertical;
+}
+
+button {
+  padding: 10px 14px;
+  color: #fff;
+  background: #3b82f6;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+button.small {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+#status {
+  min-height: 18px;
+  margin: 0;
+  color: #94a3b8;
+}
+
+pre {
+  max-height: 320px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  background: #0f172a;
+  border-radius: 8px;
+}
+
+.hint {
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+@media (max-width: 800px) {
+  .app {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    border-right: 0;
+    border-bottom: 1px solid #263453;
+  }
+}

@@ -1,0 +1,153 @@
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const http = require('node:http');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const PROVIDER_LABELS = {
+  openai: 'ChatGPT',
+  kimi: 'Kimi',
+  google: 'Google Gemini',
+  deepseek: 'DeepSeek',
+  grok: 'Grok',
+  claude: 'Claude',
+  qwen: 'Qwen'
+};
+
+let apiServer;
+let apiPort;
+
+function profilesRoot() {
+  return path.join(app.getPath('userData'), 'profiles');
+}
+
+async function createApiServer() {
+  const { createRequestHandler } = await import('../server.js');
+  const { PROVIDERS } = await import('../swarm.js');
+  fs.mkdirSync(profilesRoot(), { recursive: true });
+  const accounts = PROVIDERS.map((provider) => ({
+    id: provider,
+    provider,
+    profileDir: path.join(profilesRoot(), provider)
+  }));
+  return http.createServer(createRequestHandler({ accounts }));
+}
+
+function listen(server, port) {
+  return new Promise((resolve, reject) => {
+    const onError = (error) => {
+      server.removeListener('listening', onListening);
+      reject(error);
+    };
+    const onListening = () => {
+      server.removeListener('error', onError);
+      resolve(server.address().port);
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(port, '127.0.0.1');
+  });
+}
+
+async function startApiServer() {
+  apiServer = await createApiServer();
+  try {
+    apiPort = await listen(apiServer, 1337);
+  } catch (error) {
+    if (error.code !== 'EADDRINUSE') throw error;
+    apiServer = await createApiServer();
+    apiPort = await listen(apiServer, 0);
+  }
+}
+
+function createWindow() {
+  const window = new BrowserWindow({
+    width: 1100,
+    height: 720,
+    title: 'FreeeAPI Desktop',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  window.loadFile(path.join(__dirname, 'renderer.html'));
+}
+
+async function signInProvider(provider) {
+  if (!PROVIDER_LABELS[provider]) throw new Error(`Unknown provider: ${provider}`);
+  const { chromium } = await import('playwright');
+  const { WEB_PROVIDERS } = await import('../web-provider.js');
+  const profileDir = path.join(profilesRoot(), provider);
+  fs.mkdirSync(profileDir, { recursive: true });
+  const context = await chromium.launchPersistentContext(profileDir, { headless: false });
+  const page = context.pages()[0] || (await context.newPage());
+  await page.goto(WEB_PROVIDERS[provider].url, { waitUntil: 'domcontentloaded' });
+
+  await new Promise((resolve) => {
+    let finished = false;
+    const finish = () => {
+      if (!finished) {
+        finished = true;
+        resolve();
+      }
+    };
+    context.on('close', finish);
+    page.on('close', () => {
+      context.close().catch(() => {}).finally(finish);
+    });
+  });
+}
+
+function registerIpc() {
+  ipcMain.handle('providers:list', () => Object.entries(PROVIDER_LABELS).map(([id, label]) => ({ id, label })));
+
+  ipcMain.handle('provider:sign-in', async (event, provider) => {
+    try {
+      await signInProvider(provider);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('api:url', () => apiPort ? `http://127.0.0.1:${apiPort}` : 'Unavailable');
+
+  ipcMain.handle('api:chat', async (event, { provider, prompt }) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (process.env.API_KEY) headers.Authorization = `Bearer ${process.env.API_KEY}`;
+    const response = await fetch(`http://127.0.0.1:${apiPort}/v1/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ model: provider, messages: [{ role: 'user', content: prompt }] })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || `Request failed (${response.status})`);
+    return data.choices[0].message.content;
+  });
+}
+
+app.whenReady().then(async () => {
+  registerIpc();
+  try {
+    await startApiServer();
+  } catch (error) {
+    dialog.showErrorBox('FreeeAPI', `Could not start the API server: ${error.message}`);
+  }
+  createWindow();
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', (event) => {
+  if (apiServer === null) return;
+  event.preventDefault();
+  (async () => {
+    if (apiServer) await new Promise((resolve) => apiServer.close(resolve));
+    const { closeWebProviders } = await import('../web-provider.js');
+    await closeWebProviders();
+    apiServer = null;
+    app.quit();
+  })();
+});
