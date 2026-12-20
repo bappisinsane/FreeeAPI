@@ -7,6 +7,7 @@ test('provider registry has expected providers', () => {
   assert.ok(PROVIDERS.includes('google'));
   assert.ok(WEB_PROVIDERS.openai);
   assert.ok(WEB_PROVIDERS.openai.url.startsWith('https://'));
+  assert.ok(WEB_PROVIDERS.openai.submit);
 });
 
 test('registerProvider adds a new provider', () => {

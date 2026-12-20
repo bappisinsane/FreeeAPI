@@ -23,7 +23,8 @@ for (const p of providersData) {
   WEB_PROVIDERS[p.id] = {
     url: p.url,
     input: p.input,
-    response: p.response
+    response: p.response,
+    submit: p.submit
   };
 }
 
@@ -42,7 +43,8 @@ export function registerProvider(newProvider) {
   WEB_PROVIDERS[newProvider.id] = {
     url: newProvider.url,
     input: newProvider.input,
-    response: newProvider.response
+    response: newProvider.response,
+    submit: newProvider.submit
   };
   // Note: to persist changes to disk, call saveProviders() explicitly
 }

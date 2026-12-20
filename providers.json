@@ -3,8 +3,8 @@
     "id": "openai",
     "label": "ChatGPT",
     "url": "https://chatgpt.com/",
-    "input": "#prompt-textarea, div[contenteditable=\"true\"].ProseMirror, textarea[name=\"prompt-textarea\"]",
-    "response": "article[data-testid^=\"conversation-turn\"][data-turn=\"assistant\"] .markdown, [data-message-author-role=\"assistant\"] .markdown, article[data-testid^=\"conversation-turn\"] .markdown",
+    "input": "#prompt-textarea, div[contenteditable=\"true\"].ProseMirror, textarea[name=\"prompt-textarea\"], textarea, [contenteditable=\"true\"]",
+    "response": "article[data-testid^=\"conversation-turn\"][data-turn=\"assistant\"] .markdown, [data-message-author-role=\"assistant\"] .markdown, article[data-testid^=\"conversation-turn\"] .markdown, article",
     "submit": "button[data-testid=\"send-button\"], button[aria-label*=\"Send\"]"
   },
   {
@@ -19,8 +19,8 @@
     "id": "google",
     "label": "Google Gemini",
     "url": "https://gemini.google.com/",
-    "input": "rich-textarea .ql-editor[contenteditable=\"true\"], div[contenteditable=\"true\"][role=\"textbox\"], .ql-editor",
-    "response": "model-response message-content, .model-response-text, .response-content, message-content",
+    "input": "rich-textarea .ql-editor[contenteditable=\"true\"], div[contenteditable=\"true\"][role=\"textbox\"], .ql-editor, textarea, [contenteditable=\"true\"]",
+    "response": "message-content, .model-response-text, .response-content",
     "submit": "button[aria-label=\"Send message\"], button.send-button, button[aria-label*=\"Send\"]"
   },
   {
@@ -43,7 +43,7 @@
     "id": "claude",
     "label": "Claude",
     "url": "https://claude.ai/",
-    "input": "div[contenteditable=\"true\"].ProseMirror, [data-placeholder*=\"Reply to Claude\"], div[contenteditable=\"true\"][role=\"textbox\"]",
+    "input": "div[contenteditable=\"true\"].ProseMirror, [data-placeholder*=\"Reply to Claude\"], div[contenteditable=\"true\"][role=\"textbox\"], textarea, [contenteditable=\"true\"]",
     "response": ".font-claude-message, [data-is-streaming], article, .markdown",
     "submit": "button[aria-label*=\"Send\"], button[type=\"submit\"]"
   },

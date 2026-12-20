@@ -139,7 +139,7 @@ async function sendPrompt(page, config, prompt) {
 
   let submitted = await waitForSubmission(page, config.input, prompt);
   if (!submitted && (await responseCandidates(page, config, prompt, previousResponses)).length === 0) {
-    const sendButton = page.locator('button[aria-label*="send" i], button[data-testid*="send" i], button[type="submit"]').first();
+    const sendButton = page.locator(config.submit || 'button[aria-label*="send" i], button[data-testid*="send" i], button[type="submit"]').first();
     if (await sendButton.count() && await sendButton.isVisible()) {
       await sendButton.click();
       submitted = await waitForSubmission(page, config.input, prompt);
