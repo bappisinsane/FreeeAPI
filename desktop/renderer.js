@@ -29,8 +29,8 @@ async function loadProviders() {
       const result = await window.desktopAPI.signIn(provider.id);
       signInBtn.disabled = false;
       if (result.ok) {
-        signInBtn.textContent = 'Profile ready';
-        statusText.textContent = 'Browser profile ready.';
+        signInBtn.textContent = 'Browser closed';
+        statusText.textContent = 'Sign-in window closed. Test the provider to confirm.';
       } else {
         signInBtn.textContent = 'Sign in';
         statusText.textContent = result.error || 'Sign-in failed';

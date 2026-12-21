@@ -101,6 +101,8 @@ async function isSignInRequired(page) {
   return page.evaluate(() => {
     const url = location.href;
     if (/accounts\.google\.com|\/login|\/signin|\/sign-in|\/auth/i.test(url)) return true;
+    const text = document.body?.innerText || '';
+    if (/sign in to (continue|use|chat)|log in to (continue|use|chat)|please sign in|please log in/i.test(text)) return true;
     return Boolean(document.querySelector('input[type="password"]'));
   });
 }
@@ -219,6 +221,12 @@ async function waitForResponse(page, config, prompt, previousResponses) {
   let seenBusy = false;
 
   while (Date.now() < deadline) {
+    if (await isSignInRequired(page)) {
+      const error = new Error(`Sign in required for ${config.url}`);
+      error.statusCode = 401;
+      throw error;
+    }
+
     const candidates = await responseCandidates(page, config, prompt);
     const current = candidates.at(-1) || '';
     const now = Date.now();
@@ -231,7 +239,8 @@ async function waitForResponse(page, config, prompt, previousResponses) {
       lastChange = now;
     }
 
-    if (current && (changed || seenBusy) && (!busy || now - lastChange >= 2000)) {
+    const stable = now - lastChange >= 1000;
+    if (current && (changed || seenBusy) && stable && (!busy || now - lastChange >= 2000)) {
       return current;
     }
     await page.waitForTimeout(250);
@@ -304,6 +313,12 @@ export async function* streamWebProvider(provider, prompt, { account } = {}) {
     let seenBusy = false;
 
     while (Date.now() < deadline) {
+      if (await isSignInRequired(page)) {
+        const error = new Error(`Sign in required for ${opened.config.url}`);
+        error.statusCode = 401;
+        throw error;
+      }
+
       const candidates = await responseCandidates(page, opened.config, prompt);
       const current = candidates.at(-1) || '';
       const now = Date.now();
@@ -319,7 +334,8 @@ export async function* streamWebProvider(provider, prompt, { account } = {}) {
         lastChange = now;
       }
 
-      if (current && (changed || seenBusy) && (!busy || now - lastChange >= 2000)) return;
+      const stable = now - lastChange >= 1000;
+      if (current && (changed || seenBusy) && stable && (!busy || now - lastChange >= 2000)) return;
       await page.waitForTimeout(250);
     }
 
