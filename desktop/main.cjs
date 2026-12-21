@@ -76,12 +76,11 @@ function createWindow() {
 async function signInProvider(provider) {
   const labels = await getProviderLabels();
   if (!labels[provider]) throw new Error(`Unknown provider: ${provider}`);
-  const { chromium } = await import('playwright');
-  const { WEB_PROVIDERS, closeProviderContext } = await import('../web-provider.js');
+  const { WEB_PROVIDERS, closeProviderContext, launchBrowserContext } = await import('../web-provider.js');
   const profileDir = path.join(profilesRoot(), provider);
   fs.mkdirSync(profileDir, { recursive: true });
   await closeProviderContext(profileDir);
-  const context = await chromium.launchPersistentContext(profileDir, { headless: false });
+  const context = await launchBrowserContext(profileDir, { headless: false });
   const page = context.pages()[0] || (await context.newPage());
   await page.goto(WEB_PROVIDERS[provider].url, { waitUntil: 'domcontentloaded' });
 

@@ -64,14 +64,23 @@ async function acquireLock(key) {
   };
 }
 
+export async function launchBrowserContext(profileDir, { headless = process.env.HEADLESS !== 'false' } = {}) {
+  const { chromium } = await import('playwright');
+  const options = { headless };
+
+  try {
+    return await chromium.launchPersistentContext(profileDir, { ...options, channel: 'chrome' });
+  } catch (error) {
+    if (!/chrome|executable|not found/i.test(error.message)) throw error;
+    return chromium.launchPersistentContext(profileDir, options);
+  }
+}
+
 async function getContext(profileDir) {
   let context = contexts.get(profileDir);
 
   if (!context) {
-    const { chromium } = await import('playwright');
-    context = await chromium.launchPersistentContext(profileDir, {
-      headless: process.env.HEADLESS !== 'false'
-    });
+    context = await launchBrowserContext(profileDir);
     context.setDefaultTimeout(10000);
     context.setDefaultNavigationTimeout(10000);
     contexts.set(profileDir, context);
