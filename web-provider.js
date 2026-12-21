@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -64,6 +65,31 @@ async function acquireLock(key) {
   };
 }
 
+function browserExecutables() {
+  if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA;
+    return [
+      'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe',
+      'C:\\Program Files\\Opera\\Opera\\opera.exe',
+      local && `${local}\\BraveSoftware\\Brave-Browser\\Application\\brave.exe`,
+      local && `${local}\\Programs\\Opera\\Opera\\opera.exe`
+    ].filter(Boolean);
+  }
+
+  if (process.platform === 'darwin') {
+    return [
+      '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+      '/Applications/Opera.app/Contents/MacOS/Opera'
+    ];
+  }
+
+  return [
+    '/usr/bin/brave-browser',
+    '/usr/bin/brave',
+    '/usr/bin/opera'
+  ];
+}
+
 export async function launchBrowserContext(profileDir, { headless = process.env.HEADLESS !== 'false' } = {}) {
   const { chromium } = await import('playwright');
   const options = { headless };
@@ -73,6 +99,15 @@ export async function launchBrowserContext(profileDir, { headless = process.env.
       return await chromium.launchPersistentContext(profileDir, { ...options, channel });
     } catch (error) {
       if (!/chrome|edge|executable|not found/i.test(error.message)) throw error;
+    }
+  }
+
+  for (const executablePath of browserExecutables()) {
+    if (!fs.existsSync(executablePath)) continue;
+    try {
+      return await chromium.launchPersistentContext(profileDir, { ...options, executablePath });
+    } catch (error) {
+      if (!/executable|not found|failed/i.test(error.message)) throw error;
     }
   }
 
