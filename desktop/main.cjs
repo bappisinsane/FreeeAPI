@@ -5,6 +5,7 @@ const fs = require('node:fs');
 
 let apiServer;
 let apiPort;
+let apiAccounts;
 
 async function getProviderLabels() {
   const { providersData } = await import('../provider-registry.js');
@@ -24,12 +25,12 @@ async function createApiServer() {
   const { createRequestHandler } = await import('../server.js');
   const { PROVIDERS } = await import('../swarm.js');
   fs.mkdirSync(profilesRoot(), { recursive: true });
-  const accounts = PROVIDERS.map((provider) => ({
+  apiAccounts = PROVIDERS.map((provider) => ({
     id: provider,
     provider,
     profileDir: path.join(profilesRoot(), provider)
   }));
-  return http.createServer(createRequestHandler({ accounts }));
+  return http.createServer(createRequestHandler({ accounts: apiAccounts }));
 }
 
 function listen(server, port) {
@@ -92,7 +93,8 @@ async function signInProvider(provider) {
   if (!labels[provider]) throw new Error(`Unknown provider: ${provider}`);
   const browser = await chooseBrowser();
   const { WEB_PROVIDERS, closeProviderContext, launchBrowserContext } = await import('../web-provider.js');
-  const profileDir = path.join(profilesRoot(), provider);
+  const account = apiAccounts?.find((entry) => entry.provider === provider);
+  const profileDir = account?.profileDir || path.join(profilesRoot(), provider);
   fs.mkdirSync(profileDir, { recursive: true });
   await closeProviderContext(profileDir);
   const context = await launchBrowserContext(profileDir, { headless: false, browser });
@@ -123,6 +125,38 @@ function registerIpc() {
   ipcMain.handle('provider:sign-in', async (event, provider) => {
     try {
       await signInProvider(provider);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('provider:use-profile', async (event, provider) => {
+    try {
+      const labels = await getProviderLabels();
+      if (!labels[provider]) throw new Error(`Unknown provider: ${provider}`);
+      if (!apiAccounts) throw new Error('API server is not available');
+
+      const { canceled, filePaths } = await dialog.showOpenDialog({
+        title: `Select ${labels[provider]} browser profile folder`,
+        properties: ['openDirectory'],
+        buttonLabel: 'Use this profile'
+      });
+      if (canceled || filePaths.length === 0) return { ok: false, error: 'No profile folder selected' };
+
+      const profileDir = filePaths[0];
+      if (!fs.statSync(profileDir).isDirectory()) throw new Error('Selected path is not a folder');
+
+      const account = apiAccounts.find((entry) => entry.provider === provider);
+      if (!account) throw new Error(`No account configured for ${provider}`);
+
+      const { closeProviderContext } = await import('../web-provider.js');
+      const profileDirs = new Set([account.profileDir, profileDir]);
+      for (const dir of profileDirs) {
+        if (dir) await closeProviderContext(dir);
+      }
+
+      account.profileDir = profileDir;
       return { ok: true };
     } catch (error) {
       return { ok: false, error: error.message };

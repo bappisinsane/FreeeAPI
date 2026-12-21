@@ -15,4 +15,10 @@ test('desktop app files and script exist', () => {
 
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
   assert.equal(pkg.scripts.desktop, 'electron desktop/main.cjs');
+
+  const preload = fs.readFileSync('desktop/preload.cjs', 'utf8');
+  assert.ok(preload.includes('provider:use-profile'));
+
+  const renderer = fs.readFileSync('desktop/renderer.js', 'utf8');
+  assert.ok(renderer.includes('Use profile'));
 });

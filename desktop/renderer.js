@@ -52,7 +52,24 @@ async function loadProviders() {
       }
     });
 
-    item.append(label, signInBtn, openBrowserBtn);
+    const useProfileBtn = document.createElement('button');
+    useProfileBtn.type = 'button';
+    useProfileBtn.className = 'small secondary';
+    useProfileBtn.textContent = 'Use profile';
+    useProfileBtn.addEventListener('click', async () => {
+      useProfileBtn.disabled = true;
+      const result = await window.desktopAPI.useProfile(provider.id);
+      useProfileBtn.disabled = false;
+      if (result.ok) {
+        useProfileBtn.textContent = 'Profile set';
+        statusText.textContent = 'Using existing browser profile. Close that browser before API requests.';
+      } else {
+        useProfileBtn.textContent = 'Use profile';
+        statusText.textContent = result.error || 'Could not set profile';
+      }
+    });
+
+    item.append(label, signInBtn, openBrowserBtn, useProfileBtn);
     providerList.append(item);
   }
 }
