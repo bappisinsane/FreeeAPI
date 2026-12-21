@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -116,6 +117,42 @@ async function signInProvider(provider) {
   });
 }
 
+function defaultBrowserProfiles() {
+  const home = os.homedir();
+  const local = process.env.LOCALAPPDATA;
+  const appData = process.env.APPDATA;
+  const profiles = [];
+
+  if (process.platform === 'win32') {
+    if (local) {
+      profiles.push(
+        { name: 'Chrome', path: path.join(local, 'Google', 'Chrome', 'User Data', 'Default') },
+        { name: 'Edge', path: path.join(local, 'Microsoft', 'Edge', 'User Data', 'Default') },
+        { name: 'Brave', path: path.join(local, 'BraveSoftware', 'Brave-Browser', 'User Data', 'Default') }
+      );
+    }
+    if (appData) {
+      profiles.push({ name: 'Opera', path: path.join(appData, 'Opera Software', 'Opera Stable') });
+    }
+  } else if (process.platform === 'darwin') {
+    profiles.push(
+      { name: 'Chrome', path: path.join(home, 'Library', 'Application Support', 'Google', 'Chrome', 'Default') },
+      { name: 'Edge', path: path.join(home, 'Library', 'Application Support', 'Microsoft Edge', 'Default') },
+      { name: 'Brave', path: path.join(home, 'Library', 'Application Support', 'BraveSoftware', 'Brave-Browser', 'Default') },
+      { name: 'Opera', path: path.join(home, 'Library', 'Application Support', 'com.operasoftware.Opera', 'Opera Stable') }
+    );
+  } else {
+    profiles.push(
+      { name: 'Chrome', path: path.join(home, '.config', 'google-chrome', 'Default') },
+      { name: 'Edge', path: path.join(home, '.config', 'microsoft-edge', 'Default') },
+      { name: 'Brave', path: path.join(home, '.config', 'BraveSoftware', 'Brave-Browser', 'Default') },
+      { name: 'Opera', path: path.join(home, '.config', 'opera', 'Opera Stable') }
+    );
+  }
+
+  return profiles.filter((profile) => fs.existsSync(profile.path) && fs.statSync(profile.path).isDirectory());
+}
+
 function registerIpc() {
   ipcMain.handle('providers:list', async () => {
     const labels = await getProviderLabels();
@@ -137,15 +174,21 @@ function registerIpc() {
       if (!labels[provider]) throw new Error(`Unknown provider: ${provider}`);
       if (!apiAccounts) throw new Error('API server is not available');
 
-      const { canceled, filePaths } = await dialog.showOpenDialog({
-        title: `Select ${labels[provider]} browser profile folder`,
-        properties: ['openDirectory'],
-        buttonLabel: 'Use this profile'
-      });
-      if (canceled || filePaths.length === 0) return { ok: false, error: 'No profile folder selected' };
+      const profiles = defaultBrowserProfiles();
+      if (profiles.length === 0) {
+        return { ok: false, error: 'No supported browser profile found automatically. Use Sign in instead.' };
+      }
 
-      const profileDir = filePaths[0];
-      if (!fs.statSync(profileDir).isDirectory()) throw new Error('Selected path is not a folder');
+      const { response } = await dialog.showMessageBox({
+        title: 'Use existing browser profile',
+        message: 'Choose a browser profile to use:',
+        buttons: [...profiles.map((profile) => profile.name), 'Cancel'],
+        defaultId: 0,
+        cancelId: profiles.length
+      });
+      if (response === profiles.length) return { ok: false, error: 'No profile selected' };
+
+      const profileDir = profiles[response].path;
 
       const account = apiAccounts.find((entry) => entry.provider === provider);
       if (!account) throw new Error(`No account configured for ${provider}`);
