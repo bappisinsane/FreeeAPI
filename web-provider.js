@@ -90,9 +90,25 @@ function browserExecutables() {
   ];
 }
 
-export async function launchBrowserContext(profileDir, { headless = process.env.HEADLESS !== 'false' } = {}) {
+export async function launchBrowserContext(profileDir, { headless = process.env.HEADLESS !== 'false', browser } = {}) {
   const { chromium } = await import('playwright');
   const options = { headless };
+
+  if (browser === 'chrome' || browser === 'msedge') {
+    return chromium.launchPersistentContext(profileDir, { ...options, channel: browser });
+  }
+
+  if (browser === 'brave' || browser === 'opera') {
+    const executablePath = browserExecutables().find((candidate) => new RegExp(browser, 'i').test(candidate));
+    if (!executablePath || !fs.existsSync(executablePath)) {
+      throw new Error(`${browser === 'brave' ? 'Brave' : 'Opera'} is not installed`);
+    }
+    return chromium.launchPersistentContext(profileDir, { ...options, executablePath });
+  }
+
+  if (browser === 'chromium') {
+    return chromium.launchPersistentContext(profileDir, options);
+  }
 
   for (const channel of ['chrome', 'msedge']) {
     try {

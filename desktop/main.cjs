@@ -73,14 +73,29 @@ function createWindow() {
   window.loadFile(path.join(__dirname, 'renderer.html'));
 }
 
+async function chooseBrowser() {
+  const { response } = await dialog.showMessageBox({
+    type: 'question',
+    title: 'Choose browser',
+    message: 'Which browser should be used for sign-in?',
+    buttons: ['Auto', 'Chrome', 'Edge', 'Brave', 'Opera', 'Chromium', 'Cancel'],
+    defaultId: 0,
+    cancelId: 6
+  });
+
+  if (response === 6) throw new Error('Sign-in cancelled');
+  return [undefined, 'chrome', 'msedge', 'brave', 'opera', 'chromium'][response];
+}
+
 async function signInProvider(provider) {
   const labels = await getProviderLabels();
   if (!labels[provider]) throw new Error(`Unknown provider: ${provider}`);
+  const browser = await chooseBrowser();
   const { WEB_PROVIDERS, closeProviderContext, launchBrowserContext } = await import('../web-provider.js');
   const profileDir = path.join(profilesRoot(), provider);
   fs.mkdirSync(profileDir, { recursive: true });
   await closeProviderContext(profileDir);
-  const context = await launchBrowserContext(profileDir, { headless: false });
+  const context = await launchBrowserContext(profileDir, { headless: false, browser });
   const page = context.pages()[0] || (await context.newPage());
   await page.goto(WEB_PROVIDERS[provider].url, { waitUntil: 'domcontentloaded' });
 
