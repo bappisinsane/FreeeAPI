@@ -68,12 +68,15 @@ export async function launchBrowserContext(profileDir, { headless = process.env.
   const { chromium } = await import('playwright');
   const options = { headless };
 
-  try {
-    return await chromium.launchPersistentContext(profileDir, { ...options, channel: 'chrome' });
-  } catch (error) {
-    if (!/chrome|executable|not found/i.test(error.message)) throw error;
-    return chromium.launchPersistentContext(profileDir, options);
+  for (const channel of ['chrome', 'msedge']) {
+    try {
+      return await chromium.launchPersistentContext(profileDir, { ...options, channel });
+    } catch (error) {
+      if (!/chrome|edge|executable|not found/i.test(error.message)) throw error;
+    }
   }
+
+  return chromium.launchPersistentContext(profileDir, options);
 }
 
 async function getContext(profileDir) {
