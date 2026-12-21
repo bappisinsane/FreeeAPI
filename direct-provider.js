@@ -23,6 +23,12 @@ export const DIRECT_PROVIDERS = {
     defaultModel: 'qwen-plus',
     format: 'openai',
   },
+  google: {
+    url: 'https://generativelanguage.googleapis.com/v1beta/models',
+    apiKeyEnv: ['GOOGLE_API_KEY', 'GEMINI_API_KEY'],
+    defaultModel: 'gemini-2.0-flash',
+    format: 'google',
+  },
 };
 
 function configFor(provider) {
@@ -50,7 +56,38 @@ export function hasDirectCredentials(provider) {
   return Boolean(config && config.apiKeyEnv.some((key) => process.env[key]));
 }
 
+function googleBody(messages) {
+  const system = messages
+    .filter((message) => message.role === 'system')
+    .map((message) => message.content)
+    .join('\n');
+
+  return {
+    contents: messages
+      .filter((message) => message.role !== 'system')
+      .map((message) => ({
+        role: message.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: message.content }]
+      })),
+    ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {})
+  };
+}
+
 function requestOptions(config, apiKey, model, messages, stream) {
+  if (config.format === 'google') {
+    const modelName = model || config.defaultModel;
+    const action = stream ? 'streamGenerateContent' : 'generateContent';
+    const query = stream ? 'alt=sse&key=' : 'key=';
+    return {
+      url: `${config.url}/${modelName}:${action}?${query}${encodeURIComponent(apiKey)}`,
+      options: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(googleBody(messages)),
+      },
+    };
+  }
+
   const body = config.format === 'anthropic'
     ? {
         model: model || config.defaultModel,
@@ -107,6 +144,12 @@ async function requestDirect({ provider, model, messages, stream, fetchImpl }) {
 export async function directChatCompletion({ provider, model, messages, fetchImpl = globalThis.fetch }) {
   const { config, response } = await requestDirect({ provider, model, messages, stream: false, fetchImpl });
 
+  if (config.format === 'google') {
+    const data = await response.json();
+    const parts = data.candidates?.[0]?.content?.parts || [];
+    return parts.map((part) => part.text || '').join('');
+  }
+
   if (config.format === 'anthropic') {
     const data = await response.json();
     return (data.content || []).map((block) => block.text || '').join('');
@@ -139,6 +182,17 @@ async function* sseDataLines(body) {
 
 export async function* directStreamChatCompletion({ provider, model, messages, fetchImpl = globalThis.fetch }) {
   const { config, response } = await requestDirect({ provider, model, messages, stream: true, fetchImpl });
+
+  if (config.format === 'google') {
+    for await (const data of sseDataLines(response.body)) {
+      if (!data || data === '[DONE]') continue;
+      const event = JSON.parse(data);
+      const parts = event.candidates?.[0]?.content?.parts || [];
+      const text = parts.map((part) => part.text || '').join('');
+      if (text) yield text;
+    }
+    return;
+  }
 
   if (config.format === 'anthropic') {
     for await (const data of sseDataLines(response.body)) {

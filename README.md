@@ -67,10 +67,11 @@ Set provider API keys to bypass browser automation for these providers:
 - `XAI_API_KEY`
 - `ANTHROPIC_API_KEY`
 - `QWEN_API_KEY` or `DASHSCOPE_API_KEY`
+- `GOOGLE_API_KEY` or `GEMINI_API_KEY`
 
 When a key is present, requests for that provider use the official API. Otherwise, FreeeAPI falls back to browser automation. Provider charges may apply.
 
-Use actual model names such as `deepseek-chat`, `grok-3`, `claude-3-5-sonnet-latest`, and `qwen-plus`, or use the provider ID to select the default model.
+Use actual model names such as `deepseek-chat`, `grok-3`, `claude-3-5-sonnet-latest`, `qwen-plus`, and `gemini-2.0-flash`, or use the provider ID to select the default model.
 
 Streaming uses server-sent events:
 
