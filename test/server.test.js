@@ -38,6 +38,16 @@ test('accounts endpoint', async (t) => {
   });
 });
 
+test('providers endpoint', async (t) => {
+  const base = await startServer(t, createRequestHandler());
+  const response = await fetch(`${base}/v1/providers`);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.object, 'list');
+  assert.deepEqual(data.data.map((provider) => provider.id), ['openai', 'kimi', 'google', 'deepseek', 'grok', 'claude', 'qwen']);
+  assert.ok(data.data.every((provider) => ['ready', 'needs_login', 'error'].includes(provider.state)));
+});
+
 test('chat completions endpoint', async (t) => {
   const base = await startServer(t, createRequestHandler({
     apiKey: 'test-key',

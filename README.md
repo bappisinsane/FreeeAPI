@@ -85,6 +85,9 @@ Other endpoints:
 - `GET /health`
 - `GET /v1/models`
 - `GET /v1/accounts`
+- `GET /v1/providers`
+
+Chat completions accept optional `idempotencyKey` for non-streaming requests and `conversationId` for per-conversation memory.
 
 ## Docker
 

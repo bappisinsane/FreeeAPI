@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { PROVIDERS, messagesToPrompt, planProvider, providerForModel, runSwarm, runSwarmStream } from './swarm.js';
+import { PROVIDERS, getProviderStates, messagesToPrompt, planProvider, providerForModel, runSwarm, runSwarmStream } from './swarm.js';
 import { closeWebProviders } from './web-provider.js';
 import { directChatCompletion, directStreamChatCompletion, hasDirectCredentials } from './direct-provider.js';
 
@@ -101,6 +101,14 @@ function validateCompletionRequest(body) {
   if (!body.messages.some((message) => message.role === 'user')) {
     throw httpError(400, 'At least one user message is required');
   }
+
+  if (body.conversationId !== undefined && typeof body.conversationId !== 'string') {
+    throw httpError(400, 'conversationId must be a string');
+  }
+
+  if (body.idempotencyKey !== undefined && typeof body.idempotencyKey !== 'string') {
+    throw httpError(400, 'idempotencyKey must be a string');
+  }
 }
 
 export function createRequestHandler({
@@ -151,6 +159,14 @@ export function createRequestHandler({
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/v1/providers') {
+        sendJson(res, 200, {
+          object: 'list',
+          data: Object.entries(getProviderStates()).map(([id, state]) => ({ id, ...state }))
+        }, headers);
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
         const body = await readJson(req);
         validateCompletionRequest(body);
@@ -173,7 +189,8 @@ export function createRequestHandler({
             requestedProvider,
             account: swarmAccount,
             accounts: swarmAccounts,
-            executeStream
+            executeStream,
+            conversationId: body.conversationId
           })[Symbol.asyncIterator]();
 
           // Wait for the first chunk before sending headers so start-up errors
@@ -227,7 +244,9 @@ export function createRequestHandler({
           requestedProvider,
           account: swarmAccount,
           accounts: swarmAccounts,
-          execute
+          execute,
+          idempotencyKey: body.idempotencyKey,
+          conversationId: body.conversationId
         });
 
         sendJson(res, 200, {

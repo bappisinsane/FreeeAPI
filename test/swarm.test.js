@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planProvider, resetAccountRotations, runSwarm, runSwarmStream } from '../swarm.js';
+import { getProviderStates, planProvider, resetAccountRotations, resetProviderRuntime, runSwarm, runSwarmStream } from '../swarm.js';
 
 test('planner uses requested provider', () => {
   assert.equal(planProvider({ prompt: 'Hello', requestedProvider: 'google' }), 'google');
@@ -156,4 +156,75 @@ test('swarm preserves authentication errors', async () => {
     }),
     (err) => err.statusCode === 401
   );
+});
+
+test('swarm tracks provider states', async () => {
+  resetProviderRuntime();
+  await runSwarm({ messages: [{ role: 'user', content: 'Hello' }], execute: async () => 'ok' });
+  assert.equal(getProviderStates().openai.state, 'ready');
+
+  const authError = new Error('Sign in required');
+  authError.statusCode = 401;
+  await assert.rejects(runSwarm({
+    messages: [{ role: 'user', content: 'Hello' }],
+    execute: async () => {
+      throw authError;
+    }
+  }));
+  assert.equal(getProviderStates().openai.state, 'needs_login');
+
+  const serverError = new Error('Timed out waiting for the provider response');
+  serverError.statusCode = 502;
+  await assert.rejects(runSwarm({
+    messages: [{ role: 'user', content: 'Hello' }],
+    execute: async () => {
+      throw serverError;
+    }
+  }));
+  assert.equal(getProviderStates().openai.state, 'error');
+});
+
+test('swarm serializes jobs per provider', async () => {
+  resetProviderRuntime();
+  let active = 0;
+  let maxActive = 0;
+  const execute = async () => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    active -= 1;
+    return 'ok';
+  };
+  await Promise.all([
+    runSwarm({ messages: [{ role: 'user', content: 'Hello' }], requestedProvider: 'openai', execute }),
+    runSwarm({ messages: [{ role: 'user', content: 'Hello again' }], requestedProvider: 'openai', execute })
+  ]);
+  assert.equal(maxActive, 1);
+});
+
+test('swarm supports idempotency keys', async () => {
+  resetProviderRuntime();
+  let calls = 0;
+  const execute = async () => {
+    calls += 1;
+    return 'ok';
+  };
+  const first = await runSwarm({ messages: [{ role: 'user', content: 'Hello' }], idempotencyKey: 'key-1', execute });
+  const second = await runSwarm({ messages: [{ role: 'user', content: 'Hello' }], idempotencyKey: 'key-1', execute });
+  assert.equal(first.content, 'ok');
+  assert.equal(second.content, 'ok');
+  assert.equal(calls, 1);
+});
+
+test('swarm supports conversation memory', async () => {
+  resetProviderRuntime();
+  const prompts = [];
+  const execute = async (provider, prompt) => {
+    prompts.push(prompt);
+    return prompts.length === 1 ? 'Hello' : 'ok';
+  };
+  await runSwarm({ messages: [{ role: 'user', content: 'Hi' }], conversationId: 'conversation-1', execute });
+  await runSwarm({ messages: [{ role: 'user', content: 'How are you?' }], conversationId: 'conversation-1', execute });
+  assert.equal(prompts[0], 'Hi');
+  assert.equal(prompts[1], 'User: Hi\n\nAssistant: Hello\n\nHow are you?');
 });
