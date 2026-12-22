@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { PROVIDERS, getProviderStates, messagesToPrompt, planProvider, providerForModel, runSwarm, runSwarmStream } from './swarm.js';
 import { closeWebProviders } from './web-provider.js';
 import { directChatCompletion, directStreamChatCompletion, hasDirectCredentials } from './direct-provider.js';
+import { createExtensionBridge } from './extension-bridge.js';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 1337);
@@ -109,6 +110,10 @@ function validateCompletionRequest(body) {
   if (body.idempotencyKey !== undefined && typeof body.idempotencyKey !== 'string') {
     throw httpError(400, 'idempotencyKey must be a string');
   }
+
+  if (body.transport !== undefined && body.transport !== 'extension') {
+    throw httpError(400, 'transport must be extension');
+  }
 }
 
 export function createRequestHandler({
@@ -116,7 +121,8 @@ export function createRequestHandler({
   swarmStream = runSwarmStream,
   apiKey = process.env.API_KEY,
   accounts = parseAccounts(process.env.FREE_API_ACCOUNTS),
-  directFetch = globalThis.fetch
+  directFetch = globalThis.fetch,
+  extensionBridge = createExtensionBridge()
 } = {}) {
   return async (req, res) => {
     const headers = corsHeaders(req);
@@ -167,6 +173,22 @@ export function createRequestHandler({
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/extension/poll') {
+        sendJson(res, 200, { command: extensionBridge.poll() }, headers);
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/extension/response') {
+        const body = await readJson(req);
+        if (typeof body.requestId !== 'string') throw httpError(400, 'requestId is required');
+        const ok = body.error
+          ? extensionBridge.fail(body.requestId, body.error)
+          : extensionBridge.respond(body.requestId, body.content || '');
+        if (!ok) throw httpError(404, 'Unknown extension requestId');
+        sendJson(res, 200, { ok: true }, headers);
+        return;
+      }
+
       if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
         const body = await readJson(req);
         validateCompletionRequest(body);
@@ -182,6 +204,32 @@ export function createRequestHandler({
           : undefined;
         const swarmAccounts = direct ? [] : accounts;
         const swarmAccount = direct ? undefined : body.account;
+
+        if (body.transport === 'extension') {
+          if (body.stream) throw httpError(400, 'Streaming is not supported for extension transport yet');
+          const content = await extensionBridge.request({
+            provider: requestedProvider,
+            prompt,
+            messages: body.messages,
+            conversationId: body.conversationId
+          });
+          sendJson(res, 200, {
+            id: `chatcmpl-${randomUUID()}`,
+            object: 'chat.completion',
+            created: Math.floor(Date.now() / 1000),
+            model: body.model || requestedProvider,
+            provider: requestedProvider,
+            choices: [
+              {
+                index: 0,
+                message: { role: 'assistant', content },
+                finish_reason: 'stop'
+              }
+            ],
+            usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }
+          }, headers);
+          return;
+        }
 
         if (body.stream) {
           const stream = swarmStream({

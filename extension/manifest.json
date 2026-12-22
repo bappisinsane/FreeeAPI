@@ -3,10 +3,24 @@
   "version": "0.1.0",
   "name": "FreeeAPI",
   "description": "Send prompts to multiple AI web interfaces through a local API.",
-  "permissions": ["storage"],
-  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "permissions": ["storage", "tabs"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*", "https://chatgpt.com/*", "https://chat.openai.com/*", "https://gemini.google.com/*", "https://chat.qwen.ai/*"],
   "action": {
     "default_popup": "popup.html",
     "default_title": "FreeeAPI"
-  }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://chat.qwen.ai/*"
+      ],
+      "js": ["content.js"]
+    }
+  ]
 }

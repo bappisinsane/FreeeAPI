@@ -97,6 +97,16 @@ docker compose up --build
 
 Docker Compose publishes only `127.0.0.1:1337` and stores the browser profile in a named volume.
 
+## Extension prototype
+
+Load the `extension/` folder as an unpacked extension in Chrome, Edge, or Brave.
+
+1. Start the API with `npm start`.
+2. Open ChatGPT, Gemini, or Qwen in a browser tab.
+3. Send a chat completion with `"transport": "extension"`.
+
+The prototype uses HTTP polling between the extension and local API instead of WebSocket to avoid new dependencies. Streaming is not supported for extension transport yet.
+
 ## Tests
 
 ```bash
