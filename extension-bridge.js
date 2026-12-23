@@ -22,9 +22,10 @@ export function createExtensionBridge({ timeoutMs = 120000 } = {}) {
     });
   }
 
-  function poll() {
+  function poll(provider) {
     for (const [id, entry] of commands.entries()) {
       if (entry.delivered) continue;
+      if (provider && entry.command.provider !== provider) continue;
       entry.delivered = true;
       return { requestId: id, ...entry.command };
     }

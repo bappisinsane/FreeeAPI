@@ -1,25 +1,31 @@
 const PROVIDER_CONFIGS = {
   'chatgpt.com': {
+    id: 'openai',
     input: ['#prompt-textarea', 'div[contenteditable="true"].ProseMirror', 'textarea', '[contenteditable="true"]'],
     response: ['article', 'div[data-message-author-role="assistant"]', '.markdown'],
     submit: ['button[data-testid="send-button"]', 'button[aria-label="Send"]', 'button[type="submit"]']
   },
   'chat.openai.com': {
+    id: 'openai',
     input: ['#prompt-textarea', 'div[contenteditable="true"].ProseMirror', 'textarea', '[contenteditable="true"]'],
     response: ['article', 'div[data-message-author-role="assistant"]', '.markdown'],
     submit: ['button[data-testid="send-button"]', 'button[aria-label="Send"]', 'button[type="submit"]']
   },
   'gemini.google.com': {
+    id: 'google',
     input: ['rich-textarea .ql-editor', 'div[contenteditable="true"]', 'textarea'],
     response: ['message-content', '.model-response-text', 'div.response-content'],
     submit: ['button[aria-label="Send message"]', 'button[type="submit"]']
   },
   'chat.qwen.ai': {
+    id: 'qwen',
     input: ['textarea', '[contenteditable="true"]'],
     response: ['.response-text', 'article', 'div.markdown-body'],
     submit: ['button[aria-label="Send"]', 'button[type="submit"]']
   }
 };
+
+let polling = false;
 
 function configForLocation() {
   return PROVIDER_CONFIGS[location.hostname] || null;
@@ -106,9 +112,30 @@ async function handlePrompt(message) {
   return waitForResponse(config, previousText);
 }
 
-chrome.runtime.onMessage.addListener((message) => {
-  if (message?.type !== 'freeeapi:prompt') return;
-  handlePrompt(message)
-    .then((content) => chrome.runtime.sendMessage({ type: 'freeeapi:response', requestId: message.requestId, content }))
-    .catch((error) => chrome.runtime.sendMessage({ type: 'freeeapi:error', requestId: message.requestId, error: error.message }));
-});
+async function poll() {
+  const config = configForLocation();
+  if (!config || polling) return;
+  polling = true;
+  let command;
+
+  try {
+    const response = await chrome.runtime.sendMessage({ type: 'freeeapi:poll', provider: config.id });
+    command = response?.command;
+    if (!command) return;
+
+    const content = await handlePrompt(command);
+    await chrome.runtime.sendMessage({ type: 'freeeapi:response', requestId: command.requestId, content });
+  } catch (error) {
+    if (command) {
+      await chrome.runtime.sendMessage({
+        type: 'freeeapi:error',
+        requestId: command.requestId,
+        error: error.message
+      }).catch(() => {});
+    }
+  } finally {
+    polling = false;
+  }
+}
+
+setInterval(poll, 500);

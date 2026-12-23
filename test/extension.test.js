@@ -23,6 +23,17 @@ test('extension bridge delivers commands once and resolves responses', async () 
   assert.equal(await promise, 'Hi');
 });
 
+test('extension bridge filters polls by provider', async () => {
+  const bridge = createExtensionBridge({ timeoutMs: 1000 });
+  const promise = bridge.request({ provider: 'google', prompt: 'Hello' });
+
+  assert.equal(bridge.poll('openai'), null);
+  const command = bridge.poll('google');
+  assert.equal(command.provider, 'google');
+  bridge.respond(command.requestId, 'Hi');
+  assert.equal(await promise, 'Hi');
+});
+
 test('extension bridge rejects failed requests', async () => {
   const bridge = createExtensionBridge({ timeoutMs: 1000 });
   const promise = bridge.request({ provider: 'openai', prompt: 'Hello' });

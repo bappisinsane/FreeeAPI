@@ -174,7 +174,8 @@ export function createRequestHandler({
       }
 
       if (req.method === 'GET' && url.pathname === '/extension/poll') {
-        sendJson(res, 200, { command: extensionBridge.poll() }, headers);
+        const provider = url.searchParams.get('provider');
+        sendJson(res, 200, { command: extensionBridge.poll(provider) }, headers);
         return;
       }
 

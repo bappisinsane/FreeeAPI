@@ -37,6 +37,7 @@ sendButton.addEventListener('click', async () => {
       headers,
       body: JSON.stringify({
         model: providerSelect.value,
+        transport: 'extension',
         messages: [{ role: 'user', content: prompt }]
       })
     });
