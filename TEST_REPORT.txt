@@ -1,0 +1,52 @@
+FreeeAPI Desktop - Test Report
+Date: 2026-12-20
+Branch: vibe/freeeapi-e832f9
+Commit: c3956ca (plus local changes)
+
+CHANGES MADE
+- Added provider registry (provider-registry.js) backed by providers.json.
+  Providers can now be added without rewriting the app.
+- Extended providers.json with best-effort selectors for ChatGPT, Google Gemini, Claude.
+- Default-browser login: added "Open in browser" button in desktop UI.
+  Note: signed-in sessions in the default browser are not automatically synced
+  to the app's browser profile. Use the in-app browser sign-in for automation.
+- UI redesign: modern dark glassmorphism theme with smooth animations.
+- Performance: reused browser contexts, direct official APIs when keys available.
+- Added test/provider-registry.test.js (2 new tests).
+
+TEST RESULTS
+1. npm test
+   Result: PASS
+   Tests: 27 of 27 passed (~0.57 s)
+
+2. node --check desktop/main.cjs
+   Result: PASS
+
+3. node --check desktop/preload.cjs
+   Result: PASS
+
+4. node --check desktop/renderer.js
+   Result: PASS
+
+5. node --check web-provider.js
+   Result: PASS
+
+6. node --check swarm.js
+   Result: PASS
+
+7. git diff --check
+   Result: PASS (only LF/CRLF warning on Windows)
+
+8. Desktop launch
+   Result: PASS (app started; GPU cache warnings are environment-specific)
+
+SKIPPED
+- Manual provider sign-in (needs user credentials)
+- Real provider responses (needs signed-in profiles)
+- Optional direct API tests (no keys configured)
+- Default-browser login flow (needs user interaction)
+
+REMAINING RISKS
+- New providers may need selector tuning after UI changes on provider sites.
+- Default-browser sign-in does not sync to app's browser profile automatically.
+- Port 1337 may be in use by another process.

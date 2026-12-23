@@ -1,0 +1,16 @@
+services:
+  freeeapi:
+    build: .
+    ports:
+      - "127.0.0.1:1337:1337"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 1337
+      API_KEY: ${API_KEY:-}
+      BROWSER_PROFILE_DIR: /data/browser-profile
+    volumes:
+      - freeeapi-profile:/data/browser-profile
+    restart: unless-stopped
+
+volumes:
+  freeeapi-profile:

@@ -1,0 +1,76 @@
+body {
+  margin: 0;
+  min-width: 360px;
+  font-family: system-ui, sans-serif;
+  color: #172033;
+  background: #f7f8fb;
+}
+
+main {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+select,
+input,
+textarea,
+button,
+pre {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+
+select,
+input,
+textarea {
+  padding: 8px;
+  border: 1px solid #c8ceda;
+  border-radius: 6px;
+  background: #fff;
+}
+
+textarea {
+  resize: vertical;
+}
+
+button {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 6px;
+  color: #fff;
+  background: #3157d5;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+#status {
+  min-height: 18px;
+  margin: 0;
+  font-size: 13px;
+}
+
+pre {
+  max-height: 240px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  white-space: pre-wrap;
+  border-radius: 6px;
+  background: #e9edf5;
+}

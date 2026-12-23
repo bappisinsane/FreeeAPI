@@ -1,0 +1,58 @@
+[
+  {
+    "id": "openai",
+    "label": "ChatGPT",
+    "url": "https://chatgpt.com/",
+    "input": "#prompt-textarea, div[contenteditable=\"true\"].ProseMirror, textarea[name=\"prompt-textarea\"], textarea, [contenteditable=\"true\"]",
+    "response": "article[data-testid^=\"conversation-turn\"][data-turn=\"assistant\"] .markdown, [data-message-author-role=\"assistant\"] .markdown, article[data-testid^=\"conversation-turn\"] .markdown, article",
+    "submit": "button[data-testid=\"send-button\"], button[aria-label*=\"Send\"]"
+  },
+  {
+    "id": "kimi",
+    "label": "Kimi",
+    "url": "https://www.kimi.com/",
+    "input": "textarea, [contenteditable=\"true\"]",
+    "response": "article, .segment.segment-assistant .segment-content-box, .segment-assistant, .chat-content-item-assistant, .cm-gap",
+    "submit": "button[aria-label*=\"Send\"], button[type=\"submit\"]"
+  },
+  {
+    "id": "google",
+    "label": "Google Gemini",
+    "url": "https://gemini.google.com/",
+    "input": "rich-textarea .ql-editor[contenteditable=\"true\"], div[contenteditable=\"true\"][role=\"textbox\"], .ql-editor, textarea, [contenteditable=\"true\"]",
+    "response": "message-content, .model-response-text, .response-content",
+    "submit": "button[aria-label=\"Send message\"], button.send-button, button[aria-label*=\"Send\"]"
+  },
+  {
+    "id": "deepseek",
+    "label": "DeepSeek",
+    "url": "https://chat.deepseek.com/",
+    "input": "textarea, [contenteditable=\"true\"]",
+    "response": "article, .md, .markdown-body, .ds-markdown",
+    "submit": "button[aria-label*=\"Send\"], button[type=\"submit\"]"
+  },
+  {
+    "id": "grok",
+    "label": "Grok",
+    "url": "https://grok.com/",
+    "input": "textarea, [contenteditable=\"true\"]",
+    "response": "[data-testid=\"assistant-message\"], .response-content-markdown, article, .message-bubble, .message-content, .markdown-body",
+    "submit": "button[aria-label*=\"Send\"], button[type=\"submit\"]"
+  },
+  {
+    "id": "claude",
+    "label": "Claude",
+    "url": "https://claude.ai/",
+    "input": "div[contenteditable=\"true\"].ProseMirror, [data-placeholder*=\"Reply to Claude\"], div[contenteditable=\"true\"][role=\"textbox\"], textarea, [contenteditable=\"true\"]",
+    "response": ".font-claude-message, [data-is-streaming], article, .markdown",
+    "submit": "button[aria-label*=\"Send\"], button[type=\"submit\"]"
+  },
+  {
+    "id": "qwen",
+    "label": "Qwen",
+    "url": "https://chat.qwen.ai/",
+    "input": "textarea, [contenteditable=\"true\"]",
+    "response": "div.response-message-content.phase-answer, .response-message-content, article, .markdown-body, .response-content",
+    "submit": "button[aria-label*=\"Send\"], button[type=\"submit\"]"
+  }
+]
