@@ -79,3 +79,24 @@ test('extension transport completes chat completion through bridge', async (t) =
   const data = await completionPromise;
   assert.equal(data.choices[0].message.content, 'Hi from extension');
 });
+
+test('extension endpoints allow provider origins', async (t) => {
+  const base = await startServer(t, createRequestHandler());
+  const response = await fetch(`${base}/extension/poll?provider=google`, {
+    headers: { Origin: 'https://gemini.google.com' }
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('access-control-allow-origin'), 'https://gemini.google.com');
+
+  const preflight = await fetch(`${base}/extension/response`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://gemini.google.com',
+      'Access-Control-Request-Method': 'POST'
+    }
+  });
+
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://gemini.google.com');
+});

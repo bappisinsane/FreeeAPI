@@ -38,9 +38,20 @@ function isAllowedOrigin(origin) {
   }
 }
 
+const EXTENSION_ORIGINS = new Set([
+  'https://chatgpt.com',
+  'https://chat.openai.com',
+  'https://gemini.google.com',
+  'https://chat.qwen.ai'
+]);
+
 function corsHeaders(req) {
   const origin = req.headers.origin;
-  if (!origin || !isAllowedOrigin(origin)) return {};
+  if (!origin) return {};
+  if (req.url.startsWith('/extension/') && EXTENSION_ORIGINS.has(origin)) {
+    return { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' };
+  }
+  if (!isAllowedOrigin(origin)) return {};
   return { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' };
 }
 

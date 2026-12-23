@@ -1,3 +1,5 @@
+const API_URL = 'http://127.0.0.1:1337';
+
 const PROVIDER_CONFIGS = {
   'chatgpt.com': {
     id: 'openai',
@@ -112,6 +114,14 @@ async function handlePrompt(message) {
   return waitForResponse(config, previousText);
 }
 
+async function postResponse(message) {
+  await fetch(`${API_URL}/extension/response`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(message)
+  });
+}
+
 async function poll() {
   const config = configForLocation();
   if (!config || polling) return;
@@ -119,19 +129,17 @@ async function poll() {
   let command;
 
   try {
-    const response = await chrome.runtime.sendMessage({ type: 'freeeapi:poll', provider: config.id });
-    command = response?.command;
+    const response = await fetch(`${API_URL}/extension/poll?provider=${config.id}`);
+    if (!response.ok) return;
+    const data = await response.json();
+    command = data.command;
     if (!command) return;
 
     const content = await handlePrompt(command);
-    await chrome.runtime.sendMessage({ type: 'freeeapi:response', requestId: command.requestId, content });
+    await postResponse({ requestId: command.requestId, content });
   } catch (error) {
     if (command) {
-      await chrome.runtime.sendMessage({
-        type: 'freeeapi:error',
-        requestId: command.requestId,
-        error: error.message
-      }).catch(() => {});
+      await postResponse({ requestId: command.requestId, error: error.message }).catch(() => {});
     }
   } finally {
     polling = false;
